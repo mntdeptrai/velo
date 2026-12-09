@@ -1,6 +1,7 @@
 node_modules/
 dist/
 server/.env
+desktop/.env
 server/uploads/*
 !server/uploads/.gitkeep
 desktop/src-tauri/target/
