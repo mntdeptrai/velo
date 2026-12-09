@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Crown, Trash2, UserPlus, X } from 'lucide-react';
+import { Crown, Search, Trash2, UserPlus, X } from 'lucide-react';
 import { api } from '../api/client';
 import { useWorkspaceStore } from '../stores/workspace.store';
 import type {
@@ -12,6 +12,7 @@ import type {
 } from '../types/domain';
 import {
   formatDateTime,
+  getInitials,
   PROJECT_STAGES,
   suggestNextProjectCode,
   TASK_PRIORITIES,
@@ -271,23 +272,51 @@ interface MembersModalProps {
 
 export function MembersModal({ project, canEdit, onClose }: MembersModalProps) {
   const { users, refreshProjects } = useWorkspaceStore();
-  const [selectedUserId, setSelectedUserId] = useState('');
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedRole, setSelectedRole] = useState<ProjectRole>('member');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const memberIds = new Set(project.members.map((m) => m.userId));
   const availableUsers = users.filter((u) => u.isActive && !memberIds.has(u.id));
+  const q = searchQuery.trim().toLowerCase();
+  const filteredAvailable = q
+    ? availableUsers.filter((u) => u.fullName.toLowerCase().includes(q))
+    : availableUsers;
+  const allVisibleSelected =
+    filteredAvailable.length > 0 &&
+    filteredAvailable.every((u) => selectedUserIds.includes(u.id));
+
+  const toggleUser = (userId: string) => {
+    setSelectedUserIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId],
+    );
+  };
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      const visibleSet = new Set(filteredAvailable.map((u) => u.id));
+      setSelectedUserIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      setSelectedUserIds((prev) =>
+        Array.from(new Set([...prev, ...filteredAvailable.map((u) => u.id)])),
+      );
+    }
+  };
 
   const handleAdd = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selectedUserId) return;
+    if (selectedUserIds.length === 0) return;
     setBusy(true);
     setError(null);
     try {
-      await api.addProjectMember(project.id, selectedUserId, selectedRole);
+      await Promise.all(
+        selectedUserIds.map((uid) => api.addProjectMember(project.id, uid, selectedRole)),
+      );
       await refreshProjects();
-      setSelectedUserId('');
+      setSelectedUserIds([]);
+      setSearchQuery('');
       setSelectedRole('member');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể thêm thành viên');
@@ -350,35 +379,94 @@ export function MembersModal({ project, canEdit, onClose }: MembersModalProps) {
         </div>
 
         {canEdit && (
-          <form onSubmit={handleAdd} className="mt-4 flex gap-2">
-            <select
-              value={selectedUserId}
-              onChange={(e) => setSelectedUserId(e.target.value)}
-              className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-stone-900"
-            >
-              <option value="">Chọn nhân viên để thêm...</option>
-              {availableUsers.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.fullName}
-                </option>
-              ))}
-            </select>
-            <select
-              value={selectedRole}
-              onChange={(e) => setSelectedRole(e.target.value as ProjectRole)}
-              className="rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-stone-900"
-            >
-              <option value="member">Member</option>
-              <option value="lead">Project Lead</option>
-            </select>
-            <button
-              type="submit"
-              disabled={!selectedUserId || busy}
-              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-            >
-              <UserPlus className="h-3.5 w-3.5" />
-              Thêm
-            </button>
+          <form onSubmit={handleAdd} className="mt-4 space-y-2.5">
+            <div className="flex flex-wrap gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-stone-400" />
+                <input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Tìm tên nhân viên..."
+                  className="w-full rounded-lg border border-stone-300 bg-white py-2 pr-3 pl-8 text-xs outline-none focus:border-indigo-600"
+                />
+              </div>
+              <select
+                value={selectedRole}
+                onChange={(e) => setSelectedRole(e.target.value as ProjectRole)}
+                className="rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-indigo-600"
+              >
+                <option value="member">Member</option>
+                <option value="lead">Project Lead</option>
+              </select>
+              <button
+                type="submit"
+                disabled={selectedUserIds.length === 0 || busy}
+                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                {selectedUserIds.length > 0 ? `Thêm (${selectedUserIds.length})` : 'Thêm'}
+              </button>
+            </div>
+
+            <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60">
+              {availableUsers.length === 0 ? (
+                <div className="px-3 py-3 text-center text-xs text-slate-400">
+                  Tất cả nhân sự đã tham gia dự án.
+                </div>
+              ) : filteredAvailable.length === 0 ? (
+                <div className="px-3 py-3 text-center text-xs text-slate-400">
+                  Không tìm thấy nhân viên phù hợp.
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between border-b border-slate-200 bg-white px-3 py-1.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={toggleSelectAllVisible}
+                      className="font-semibold text-indigo-600 hover:text-indigo-700"
+                    >
+                      {allVisibleSelected
+                        ? 'Bỏ chọn tất cả'
+                        : `Chọn tất cả (${filteredAvailable.length})`}
+                    </button>
+                    {selectedUserIds.length > 0 && (
+                      <span className="text-slate-500">Đã chọn {selectedUserIds.length}</span>
+                    )}
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {filteredAvailable.map((u) => {
+                      const checked = selectedUserIds.includes(u.id);
+                      return (
+                        <label
+                          key={u.id}
+                          className={`flex cursor-pointer items-center gap-2.5 px-3 py-2 text-xs transition hover:bg-white ${
+                            checked ? 'bg-indigo-50/60' : ''
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleUser(u.id)}
+                            className="h-3.5 w-3.5 rounded accent-indigo-600"
+                          />
+                          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-semibold text-indigo-700">
+                            {getInitials(u.fullName)}
+                          </div>
+                          <span className="min-w-0 flex-1 truncate font-medium text-slate-800">
+                            {u.fullName}
+                          </span>
+                          {u.systemRole === 'boss' && (
+                            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                              Boss
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
           </form>
         )}
 
