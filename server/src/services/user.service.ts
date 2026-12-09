@@ -3,7 +3,7 @@ import { Prisma, type SystemRole } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { cacheInvalidatePrefix } from '../config/redis.js';
 import { HttpError } from '../middleware/auth.js';
-import { disconnectUserSockets } from '../socket/emitter.js';
+import { disconnectUserSockets, emitToAll } from '../socket/emitter.js';
 import { publicUserSelect } from './auth.service.js';
 
 export class UserService {
@@ -41,6 +41,7 @@ export class UserService {
       select: publicUserSelect,
     });
     void cacheInvalidatePrefix('analytics:overview:');
+    emitToAll('users_updated');
     return created;
   }
 
@@ -61,6 +62,7 @@ export class UserService {
       disconnectUserSockets(userId);
     }
     void cacheInvalidatePrefix('analytics:overview:');
+    emitToAll('users_updated');
     return updated;
   }
 
@@ -81,6 +83,7 @@ export class UserService {
     try {
       await prisma.user.delete({ where: { id: userId } });
       void cacheInvalidatePrefix('analytics:overview:');
+      emitToAll('users_updated');
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003') {
         throw new HttpError(

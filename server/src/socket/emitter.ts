@@ -10,6 +10,10 @@ export function emitToRoom(room: string, event: string, payload: unknown): void 
   ioInstance?.to(room).emit(event, payload);
 }
 
+export function emitToAll(event: string, payload?: unknown): void {
+  ioInstance?.emit(event, payload);
+}
+
 export function syncUserRoomMembership(userId: string, room: string, action: 'join' | 'leave'): void {
   if (!ioInstance) return;
   const roomSockets = ioInstance.sockets.adapter.rooms.get(`user:${userId}`);

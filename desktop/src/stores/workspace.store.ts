@@ -468,6 +468,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       void notifyDesktop(notification.title, notification.body);
     };
 
+    const onUsersUpdated = () => {
+      void get().refreshUsers();
+    };
+
     socket.on('presence_update', onPresenceUpdate);
     socket.on('new_message', onNewMessage);
     socket.on('message_reaction_updated', onMessageReactionUpdated);
@@ -478,6 +482,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     socket.on('task_assigned', onTaskAssigned);
     socket.on('task_updated', onTaskUpdated);
     socket.on('progress_reminder', onProgressReminder);
+    socket.on('users_updated', onUsersUpdated);
 
     return () => {
       socket.off('presence_update', onPresenceUpdate);
@@ -490,6 +495,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       socket.off('task_assigned', onTaskAssigned);
       socket.off('task_updated', onTaskUpdated);
       socket.off('progress_reminder', onProgressReminder);
+      socket.off('users_updated', onUsersUpdated);
     };
   },
 }));
