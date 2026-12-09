@@ -131,7 +131,7 @@ export function ProjectChatPane({
         id: p.userId,
         token: `@${p.user.email}`,
         label: p.user.fullName,
-        sublabel: `@${p.user.email}`,
+        sublabel: p.user.systemRole === 'boss' ? 'Boss' : 'Thành viên',
         isAll: false,
       });
     }

@@ -34,7 +34,7 @@ export function DirectMessagesPage() {
   ).filter((u) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    return u.fullName.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+    return u.fullName.toLowerCase().includes(q);
   });
 
   const conv = conversations.find((c) => c.id === selectedConversationId) ?? null;
@@ -93,10 +93,12 @@ export function DirectMessagesPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="truncate">{person.fullName}</div>
-                    <div className="truncate text-[11px] font-normal text-slate-400">
-                      {person.email}
-                    </div>
                   </div>
+                  {person.systemRole === 'boss' && (
+                    <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                      Boss
+                    </span>
+                  )}
                   {dmUnread > 0 && (
                     <span className="min-w-[18px] rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-white tabular-nums">
                       {dmUnread > 99 ? '99+' : dmUnread}

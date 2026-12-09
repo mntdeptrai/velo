@@ -33,7 +33,7 @@ export function QuickSearchModal() {
       (u) =>
         u.id !== user?.id &&
         u.isActive &&
-        (!q || `${u.fullName} ${u.email}`.toLowerCase().includes(q)),
+        (!q || u.fullName.toLowerCase().includes(q)),
     )
     .slice(0, 6);
 
@@ -135,7 +135,6 @@ export function QuickSearchModal() {
                 >
                   <MessageSquare className="h-3.5 w-3.5 text-indigo-600" />
                   <span className="font-medium text-slate-900">{u.fullName}</span>
-                  <span className="text-slate-400">{u.email}</span>
                 </button>
               ))
             )}

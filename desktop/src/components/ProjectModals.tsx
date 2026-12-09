@@ -354,7 +354,7 @@ export function MembersModal({ project, canEdit, onClose }: MembersModalProps) {
               <option value="">Chọn nhân viên để thêm...</option>
               {availableUsers.map((u) => (
                 <option key={u.id} value={u.id}>
-                  {u.fullName} ({u.email})
+                  {u.fullName}
                 </option>
               ))}
             </select>
@@ -397,7 +397,6 @@ export function MembersModal({ project, canEdit, onClose }: MembersModalProps) {
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] text-stone-500">{m.user.email}</div>
                 </div>
 
                 {canEdit && (

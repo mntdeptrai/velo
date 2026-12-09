@@ -70,7 +70,7 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
   const filteredMembers = memberStats.filter((m) => {
     if (memberFilter === 'overdue' && m.overdueTasks === 0) return false;
     if (memberFilter === 'incomplete' && m.incompleteTasks === 0) return false;
-    if (q && !`${m.fullName} ${m.email}`.toLowerCase().includes(q)) return false;
+    if (q && !m.fullName.toLowerCase().includes(q)) return false;
     return true;
   });
 
@@ -280,7 +280,6 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
                             </div>
                             <div className="min-w-0">
                               <div className="truncate font-medium text-slate-900">{m.fullName}</div>
-                              <div className="truncate text-[12px] text-slate-500">{m.email}</div>
                             </div>
                           </div>
                         </td>
