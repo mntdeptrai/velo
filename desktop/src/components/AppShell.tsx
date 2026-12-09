@@ -47,7 +47,7 @@ const navTitleMap: Record<ActiveNav, string> = {
   dashboard: 'Tổng quan',
   projects: 'Dự án',
   'my-tasks': 'Việc của tôi',
-  dm: 'Tin nhắn 1-1',
+  dm: 'Tin nhắn riêng',
   staff: 'Nhân sự',
 };
 
@@ -120,7 +120,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
       },
       { id: 'projects', label: 'Dự án', icon: FolderKanban },
       { id: 'my-tasks', label: 'Việc của tôi', icon: CheckSquare },
-      { id: 'dm', label: 'Tin nhắn 1-1', icon: MessageSquare },
+      { id: 'dm', label: 'Tin nhắn riêng', icon: MessageSquare },
       { id: 'staff', label: 'Nhân sự', icon: Users, hidden: !bossUser },
     ];
 
@@ -310,7 +310,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
         )}
 
         <div className="mt-5 mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Tin nhắn 1-1 ({colleagues.length})
+          Tin nhắn riêng ({colleagues.length})
         </div>
 
         {colleagues.length === 0 ? (

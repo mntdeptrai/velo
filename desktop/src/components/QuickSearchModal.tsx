@@ -118,7 +118,7 @@ export function QuickSearchModal() {
 
           <div>
             <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-stone-400">
-              Nhắn tin 1-1
+              Nhắn tin riêng
             </div>
             {matchedUsers.length === 0 ? (
               <div className="text-stone-400">Không có kết quả</div>

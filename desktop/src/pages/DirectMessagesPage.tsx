@@ -12,7 +12,7 @@ export function DirectMessagesPage() {
   if (!conv) {
     return (
       <div className="flex h-full items-center justify-center bg-slate-50 p-8 text-center text-[14px] text-slate-400">
-        Chọn một nhân sự ở mục &ldquo;Tin nhắn 1-1&rdquo; bên thanh trái để bắt đầu trò chuyện.
+        Chọn một nhân sự ở mục &ldquo;Tin nhắn riêng&rdquo; bên thanh trái để bắt đầu trò chuyện.
       </div>
     );
   }
@@ -20,7 +20,7 @@ export function DirectMessagesPage() {
   return (
     <ProjectChatPane
       conversationId={conv.id}
-      title={peer ? `Chat 1-1 — ${peer.fullName}` : 'Tin nhắn riêng 1-1'}
+      title={peer ? `Tin nhắn riêng — ${peer.fullName}` : 'Tin nhắn riêng'}
       canPinAndConvert={false}
     />
   );
