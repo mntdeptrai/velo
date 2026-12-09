@@ -67,7 +67,7 @@ export async function runDeadlineScan(now: Date = new Date()): Promise<void> {
     },
     include: {
       project: { select: { code: true, name: true } },
-      assignees: { select: { userId: true } },
+      assignees: { where: { user: { isActive: true } }, select: { userId: true } },
     },
     take: 500,
   });
@@ -85,9 +85,6 @@ export async function runDeadlineScan(now: Date = new Date()): Promise<void> {
     const body = `Dự án ${task.project.code} — ${task.project.name}`;
 
     const recipients = new Set(task.assignees.map((a) => a.userId));
-    if (isOverdue) {
-      for (const b of bosses) recipients.add(b.id);
-    }
 
     for (const userId of recipients) {
       const dedupKey = isOverdue
@@ -111,7 +108,10 @@ export async function runDeadlineScan(now: Date = new Date()): Promise<void> {
       deadline: { not: null, lte: new Date(now.getTime() + 24 * 60 * 60 * 1000) },
     },
     include: {
-      members: { where: { projectRole: 'lead' }, select: { userId: true } },
+      members: {
+        where: { projectRole: 'lead', user: { isActive: true } },
+        select: { userId: true },
+      },
     },
     take: 200,
   });
