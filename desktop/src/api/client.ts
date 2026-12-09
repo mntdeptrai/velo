@@ -1,0 +1,296 @@
+import type {
+  AnalyticsOverview,
+  Conversation,
+  Message,
+  NotificationItem,
+  Project,
+  ProjectRole,
+  ProjectStage,
+  ProjectStageLog,
+  SystemRole,
+  Task,
+  TaskAssigneeRole,
+  TaskPriority,
+  TaskStatus,
+  User,
+} from '../types/domain';
+
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
+
+let authToken: string | null = localStorage.getItem('velo_token');
+
+export function setAuthToken(token: string | null): void {
+  authToken = token;
+  if (token) {
+    localStorage.setItem('velo_token', token);
+  } else {
+    localStorage.removeItem('velo_token');
+  }
+}
+
+export function getAuthToken(): string | null {
+  return authToken;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (!(init.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (authToken) {
+    headers.set('Authorization', `Bearer ${authToken}`);
+  }
+
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+  });
+
+  if (!response.ok) {
+    let message = `HTTP ${response.status}`;
+    try {
+      const body = (await response.json()) as { error?: string; message?: string };
+      message = body.error || body.message || message;
+    } catch {
+    }
+    throw new Error(message);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const json = (await response.json()) as { data?: T } & T;
+  return (json.data !== undefined ? json.data : json) as T;
+}
+
+export const api = {
+  login: (email: string, password: string) =>
+    request<{ token: string; user: User }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+
+  me: () => request<User>('/auth/me'),
+
+  listUsers: () => request<User[]>('/users'),
+
+  createUser: (payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    systemRole: SystemRole;
+  }) =>
+    request<User>('/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateUser: (
+    userId: string,
+    payload: Partial<Pick<User, 'fullName' | 'systemRole' | 'isActive'>>,
+  ) =>
+    request<User>(`/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  listProjects: () => request<Project[]>('/projects'),
+
+  createProject: (payload: {
+    code: string;
+    name: string;
+    clientName: string;
+    description?: string;
+    deadline?: string | null;
+  }) =>
+    request<Project>('/projects', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateProject: (
+    projectId: string,
+    payload: Partial<Pick<Project, 'name' | 'clientName' | 'description' | 'deadline'>>,
+  ) =>
+    request<Project>(`/projects/${projectId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteProject: (projectId: string) =>
+    request<void>(`/projects/${projectId}`, { method: 'DELETE' }),
+
+  addProjectMember: (projectId: string, userId: string, projectRole: ProjectRole) =>
+    request<Project>(`/projects/${projectId}/members`, {
+      method: 'POST',
+      body: JSON.stringify({ userId, projectRole }),
+    }),
+
+  updateProjectMemberRole: (projectId: string, userId: string, projectRole: ProjectRole) =>
+    request<Project>(`/projects/${projectId}/members/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ projectRole }),
+    }),
+
+  removeProjectMember: (projectId: string, userId: string) =>
+    request<Project>(`/projects/${projectId}/members/${userId}`, { method: 'DELETE' }),
+
+  updateProjectStage: (projectId: string, toStage: ProjectStage, note?: string) =>
+    request<Project>(`/projects/${projectId}/stage`, {
+      method: 'PATCH',
+      body: JSON.stringify({ toStage, note }),
+    }),
+
+  listProjectStageLogs: (projectId: string) =>
+    request<ProjectStageLog[]>(`/projects/${projectId}/stage-logs`),
+
+  listProjectTasks: (projectId: string) => request<Task[]>(`/projects/${projectId}/tasks`),
+
+  listMyTasks: (params?: { priority?: TaskPriority; status?: TaskStatus }) => {
+    const query = new URLSearchParams();
+    if (params?.priority) query.set('priority', params.priority);
+    if (params?.status) query.set('status', params.status);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request<Task[]>(`/tasks/my-tasks${suffix}`);
+  },
+
+  createTask: (
+    projectId: string,
+    payload: {
+      stage: ProjectStage;
+      title: string;
+      description?: string;
+      priority: TaskPriority;
+      estimateHours: number;
+      deadline?: string | null;
+      assignees: { userId: string; role: TaskAssigneeRole }[];
+    },
+  ) =>
+    request<Task>(`/projects/${projectId}/tasks`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateTask: (
+    taskId: string,
+    payload: Partial<{
+      title: string;
+      description: string | null;
+      stage: ProjectStage;
+      priority: TaskPriority;
+      status: TaskStatus;
+      estimateHours: number;
+      progressPercent: number;
+      deadline: string | null;
+    }>,
+  ) =>
+    request<Task>(`/tasks/${taskId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteTask: (taskId: string) => request<void>(`/tasks/${taskId}`, { method: 'DELETE' }),
+
+  listConversations: () => request<Conversation[]>('/conversations'),
+
+  openDirectConversation: (targetUserId: string) =>
+    request<Conversation>('/conversations/direct', {
+      method: 'POST',
+      body: JSON.stringify({ targetUserId }),
+    }),
+
+  listMessages: (conversationId: string, cursor?: string) =>
+    request<{ items: Message[]; nextCursor: string | null }>(
+      `/conversations/${conversationId}/messages${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
+    ),
+
+  sendMessage: (conversationId: string, content: string, replyToId?: string | null) =>
+    request<Message>(`/conversations/${conversationId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ content, replyToId }),
+    }),
+
+  uploadAttachment: (conversationId: string, file: File, content?: string) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (content) form.append('content', content);
+    return request<Message>(`/conversations/${conversationId}/attachments`, {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  fetchAttachmentBlobUrl: async (url: string): Promise<string> => {
+    const headers = new Headers();
+    if (authToken) {
+      headers.set('Authorization', `Bearer ${authToken}`);
+    }
+    const response = await fetch(url, { headers });
+    if (!response.ok) {
+      if (response.status === 410) {
+        throw new Error('Tệp đã hết hạn trên máy chủ');
+      }
+      throw new Error(`Không thể tải tệp đính kèm (HTTP ${response.status})`);
+    }
+    const blob = await response.blob();
+    return URL.createObjectURL(blob);
+  },
+
+  fetchAttachmentBytes: async (url: string): Promise<Uint8Array> => {
+    const headers = new Headers();
+    if (authToken) {
+      headers.set('Authorization', `Bearer ${authToken}`);
+    }
+    const response = await fetch(url, { headers });
+    if (!response.ok) {
+      if (response.status === 410) {
+        throw new Error('Tệp đã hết hạn trên máy chủ');
+      }
+      throw new Error(`Không thể tải tệp đính kèm (HTTP ${response.status})`);
+    }
+    const buf = await response.arrayBuffer();
+    return new Uint8Array(buf);
+  },
+
+  markConversationRead: (conversationId: string, lastReadMessageId: string) =>
+    request<void>(`/conversations/${conversationId}/read`, {
+      method: 'PATCH',
+      body: JSON.stringify({ lastReadMessageId }),
+    }),
+
+  convertMessageToTask: (
+    messageId: string,
+    payload: {
+      stage: ProjectStage;
+      title: string;
+      priority: TaskPriority;
+      estimateHours: number;
+      deadline?: string | null;
+      ownerId: string;
+    },
+  ) =>
+    request<{ task: Task; message: Message }>(`/messages/${messageId}/convert-to-task`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  toggleReaction: (messageId: string, emoji: string) =>
+    request<Message>(`/messages/${messageId}/reactions`, {
+      method: 'POST',
+      body: JSON.stringify({ emoji }),
+    }),
+
+  togglePinMessage: (messageId: string) =>
+    request<Message>(`/messages/${messageId}/pin`, { method: 'PATCH' }),
+
+  listNotifications: () => request<NotificationItem[]>('/notifications'),
+
+  markNotificationRead: (notificationId: string) =>
+    request<void>(`/notifications/${notificationId}/read`, { method: 'PATCH' }),
+
+  markAllNotificationsRead: () =>
+    request<void>('/notifications/read-all', { method: 'PATCH' }),
+
+  getAnalyticsOverview: () => request<AnalyticsOverview>('/analytics/overview'),
+};

@@ -1,0 +1,394 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { MessageType, ProjectStage, TaskPriority } from '@prisma/client';
+import { prisma } from '../config/prisma.js';
+import { env } from '../config/env.js';
+import { HttpError, type AuthUser } from '../middleware/auth.js';
+import { SAFE_IMAGE_EXTENSIONS, uploadDir } from '../middleware/upload.js';
+import { emitToRoom, syncUserRoomMembership } from '../socket/emitter.js';
+import { ProjectService } from './project.service.js';
+import { TaskService } from './task.service.js';
+
+const messageInclude = {
+  sender: { select: { id: true, fullName: true, avatarUrl: true } },
+  linkedTask: {
+    select: { id: true, title: true, status: true, priority: true, deadline: true },
+  },
+  replyTo: {
+    select: {
+      id: true,
+      content: true,
+      sender: { select: { id: true, fullName: true, avatarUrl: true } },
+    },
+  },
+  reactions: true,
+} as const;
+
+export class ChatService {
+  constructor(
+    private readonly projectService: ProjectService,
+    private readonly taskService: TaskService,
+  ) {}
+
+  async assertConversationAccess(user: AuthUser, conversationId: string) {
+    const conversation = await prisma.conversation.findUnique({
+      where: { id: conversationId },
+      include: { participants: { where: { userId: user.id }, select: { id: true } } },
+    });
+    if (!conversation) throw new HttpError(404, 'Không tìm thấy phòng chat');
+
+    if (user.systemRole === 'boss' && conversation.type === 'project') {
+      return conversation;
+    }
+
+    if (conversation.participants.length === 0) {
+      throw new HttpError(403, 'Bạn không thuộc phòng chat này');
+    }
+    return conversation;
+  }
+
+  listConversations(user: AuthUser) {
+    const where =
+      user.systemRole === 'boss'
+        ? {
+            OR: [
+              { type: 'project' as const },
+              { participants: { some: { userId: user.id } } },
+            ],
+          }
+        : { participants: { some: { userId: user.id } } };
+
+    return prisma.conversation.findMany({
+      where,
+      include: {
+        participants: {
+          include: {
+            user: {
+              select: { id: true, fullName: true, email: true, avatarUrl: true, systemRole: true },
+            },
+          },
+        },
+      },
+      orderBy: [{ lastMessageAt: 'desc' }, { createdAt: 'desc' }],
+      take: 200,
+    });
+  }
+
+  async openDirectConversation(user: AuthUser, targetUserId: string) {
+    if (user.id === targetUserId) {
+      throw new HttpError(400, 'Không thể tự tạo phòng chat 1-1 với chính mình');
+    }
+
+    const targetUser = await prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, isActive: true },
+    });
+    if (!targetUser || !targetUser.isActive) {
+      throw new HttpError(404, 'Không tìm thấy nhân sự hoạt động');
+    }
+
+    const existing = await prisma.conversation.findFirst({
+      where: {
+        type: 'direct',
+        AND: [
+          { participants: { some: { userId: user.id } } },
+          { participants: { some: { userId: targetUserId } } },
+        ],
+      },
+      include: {
+        participants: {
+          include: {
+            user: {
+              select: { id: true, fullName: true, email: true, avatarUrl: true, systemRole: true },
+            },
+          },
+        },
+      },
+    });
+    if (existing) return existing;
+
+    const created = await prisma.conversation.create({
+      data: {
+        type: 'direct',
+        participants: {
+          create: [{ userId: user.id }, { userId: targetUserId }],
+        },
+      },
+      include: {
+        participants: {
+          include: {
+            user: {
+              select: { id: true, fullName: true, email: true, avatarUrl: true, systemRole: true },
+            },
+          },
+        },
+      },
+    });
+
+    syncUserRoomMembership(user.id, `conversation:${created.id}`, 'join');
+    syncUserRoomMembership(targetUserId, `conversation:${created.id}`, 'join');
+    return created;
+  }
+
+  async listMessages(user: AuthUser, conversationId: string, cursor?: string) {
+    await this.assertConversationAccess(user, conversationId);
+    const take = 50;
+    const rows = await prisma.message.findMany({
+      where: { conversationId },
+      include: messageInclude,
+      orderBy: { createdAt: 'desc' },
+      take: take + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+
+    const hasMore = rows.length > take;
+    const items = (hasMore ? rows.slice(0, take) : rows).reverse();
+    return {
+      items,
+      nextCursor: hasMore ? rows[take].id : null,
+    };
+  }
+
+  async sendMessage(
+    user: AuthUser,
+    conversationId: string,
+    input: {
+      content: string;
+      messageType?: MessageType;
+      attachmentUrl?: string | null;
+      replyToId?: string | null;
+    },
+  ) {
+    const conversation = await this.assertConversationAccess(user, conversationId);
+
+    if (input.replyToId) {
+      const replyTarget = await prisma.message.findFirst({
+        where: { id: input.replyToId, conversationId },
+        select: { id: true },
+      });
+      if (!replyTarget) {
+        throw new HttpError(400, 'Tin nhắn trích dẫn không thuộc phòng chat này');
+      }
+    }
+
+    const message = await prisma.message.create({
+      data: {
+        conversationId,
+        senderId: user.id,
+        content: input.content.trim(),
+        messageType: input.messageType ?? 'text',
+        attachmentUrl: input.attachmentUrl ?? null,
+        replyToId: input.replyToId ?? null,
+      },
+      include: messageInclude,
+    });
+
+    await prisma.conversation.update({
+      where: { id: conversationId },
+      data: { lastMessageAt: message.createdAt },
+    });
+
+    emitToRoom(`conversation:${conversationId}`, 'new_message', message);
+
+    const mentionMatches = Array.from(input.content.matchAll(/@([a-zA-Z0-9._-]+)/g)).map((m) =>
+      m[1].toLowerCase(),
+    );
+    if (mentionMatches.length > 0) {
+      const participants = await prisma.conversationParticipant.findMany({
+        where: { conversationId, userId: { not: user.id } },
+        select: {
+          userId: true,
+          user: { select: { email: true, isActive: true } },
+        },
+      });
+      const hasAll = conversation.type === 'project' && mentionMatches.includes('all');
+      const tokenSet = new Set(mentionMatches);
+      const targetIds = participants
+        .filter(
+          (p) =>
+            p.user.isActive &&
+            (hasAll || tokenSet.has(p.user.email.toLowerCase())),
+        )
+        .map((p) => p.userId);
+
+      if (targetIds.length > 0) {
+        const refType = conversation.projectId ? 'project' : 'message';
+        const refId = conversation.projectId ?? conversationId;
+        const notifications = await Promise.all(
+          targetIds.map((targetId) =>
+            prisma.notification.create({
+              data: {
+                userId: targetId,
+                type: 'mention',
+                title: `${user.fullName} đã nhắc đến bạn`,
+                body: message.content.slice(0, 140),
+                referenceType: refType,
+                referenceId: refId,
+              },
+            }),
+          ),
+        );
+        for (const notification of notifications) {
+          emitToRoom(`user:${notification.userId}`, 'progress_reminder', notification);
+        }
+      }
+    }
+
+    return message;
+  }
+
+  async uploadAttachment(
+    user: AuthUser,
+    conversationId: string,
+    file: Express.Multer.File,
+    caption?: string,
+  ) {
+    const ext = path.extname(file.filename).toLowerCase();
+    const isImage = SAFE_IMAGE_EXTENSIONS.has(ext);
+    const attachmentUrl = `${env.publicBaseUrl}/api/conversations/${conversationId}/attachments/${file.filename}`;
+    return this.sendMessage(user, conversationId, {
+      content: caption?.trim() || file.originalname,
+      messageType: isImage ? 'image' : 'file',
+      attachmentUrl,
+    });
+  }
+
+  async getAttachmentFile(user: AuthUser, conversationId: string, filename: string) {
+    await this.assertConversationAccess(user, conversationId);
+    if (!filename || path.basename(filename) !== filename) {
+      throw new HttpError(400, 'Tên tệp không hợp lệ');
+    }
+
+    const message = await prisma.message.findFirst({
+      where: {
+        conversationId,
+        attachmentUrl: { endsWith: `/attachments/${filename}` },
+      },
+      select: { id: true },
+    });
+    if (!message) {
+      throw new HttpError(404, 'Không tìm thấy tệp đính kèm');
+    }
+
+    const filePath = path.join(uploadDir, filename);
+    if (!fs.existsSync(filePath)) {
+      throw new HttpError(410, 'Tệp đã hết hạn trên máy chủ');
+    }
+
+    const ext = path.extname(filename).toLowerCase();
+    return {
+      filePath,
+      isSafeImage: SAFE_IMAGE_EXTENSIONS.has(ext),
+    };
+  }
+
+  async markRead(user: AuthUser, conversationId: string, lastReadMessageId: string) {
+    await this.assertConversationAccess(user, conversationId);
+    await prisma.conversationParticipant.updateMany({
+      where: { conversationId, userId: user.id },
+      data: { lastReadMessageId },
+    });
+    emitToRoom(`conversation:${conversationId}`, 'messages_read', {
+      conversationId,
+      userId: user.id,
+      lastReadMessageId,
+    });
+  }
+
+  async toggleReaction(user: AuthUser, messageId: string, emoji: string) {
+    const msg = await prisma.message.findUnique({
+      where: { id: messageId },
+      select: { id: true, conversationId: true },
+    });
+    if (!msg) throw new HttpError(404, 'Không tìm thấy tin nhắn');
+    await this.assertConversationAccess(user, msg.conversationId);
+
+    const existing = await prisma.messageReaction.findUnique({
+      where: { messageId_userId_emoji: { messageId, userId: user.id, emoji } },
+    });
+    if (existing) {
+      await prisma.messageReaction.delete({ where: { id: existing.id } });
+    } else {
+      await prisma.messageReaction.create({
+        data: { messageId, userId: user.id, emoji },
+      });
+    }
+
+    const updated = await prisma.message.findUnique({
+      where: { id: messageId },
+      include: messageInclude,
+    });
+    emitToRoom(`conversation:${msg.conversationId}`, 'message_reaction_updated', updated);
+    return updated!;
+  }
+
+  async togglePin(user: AuthUser, messageId: string) {
+    const msg = await prisma.message.findUnique({
+      where: { id: messageId },
+      include: { conversation: { select: { id: true, projectId: true } } },
+    });
+    if (!msg || !msg.conversation.projectId) {
+      throw new HttpError(400, 'Chỉ ghim được tin nhắn trong phòng dự án');
+    }
+    await this.projectService.assertAccess(user, msg.conversation.projectId, true);
+
+    const updated = await prisma.message.update({
+      where: { id: messageId },
+      data: { isPinned: !msg.isPinned },
+      include: messageInclude,
+    });
+    emitToRoom(`conversation:${msg.conversationId}`, 'message_reaction_updated', updated);
+    return updated;
+  }
+
+  async convertMessageToTask(
+    user: AuthUser,
+    messageId: string,
+    input: {
+      stage: ProjectStage;
+      title: string;
+      priority: TaskPriority;
+      estimateHours: number;
+      deadline?: string | null;
+      ownerId: string;
+    },
+  ) {
+    const msg = await prisma.message.findUnique({
+      where: { id: messageId },
+      include: { conversation: { select: { id: true, projectId: true } } },
+    });
+    if (!msg || !msg.conversation.projectId) {
+      throw new HttpError(400, 'Chỉ chuyển thành task được từ phòng chat dự án');
+    }
+
+    const task = await this.taskService.createTask(user, msg.conversation.projectId, {
+      stage: input.stage,
+      title: input.title,
+      description: msg.content,
+      priority: input.priority,
+      estimateHours: input.estimateHours,
+      deadline: input.deadline,
+      assignees: [{ userId: input.ownerId, role: 'owner' }],
+    });
+
+    const cardMessage = await prisma.message.create({
+      data: {
+        conversationId: msg.conversationId,
+        senderId: user.id,
+        content: `Đã giao thành task: ${task.title}`,
+        messageType: 'task_card',
+        linkedTaskId: task.id,
+        replyToId: msg.id,
+      },
+      include: messageInclude,
+    });
+
+    await prisma.conversation.update({
+      where: { id: msg.conversationId },
+      data: { lastMessageAt: cardMessage.createdAt },
+    });
+
+    emitToRoom(`conversation:${msg.conversationId}`, 'new_message', cardMessage);
+    return { task, message: cardMessage };
+  }
+}

@@ -1,0 +1,417 @@
+import { create } from 'zustand';
+import { api } from '../api/client';
+import { connectSocket } from '../api/socket';
+import { notifyDesktop } from '../lib/desktop';
+import type {
+  AnalyticsOverview,
+  Conversation,
+  Message,
+  NotificationItem,
+  Project,
+  ProjectStage,
+  ProjectStageLog,
+  Task,
+  User,
+} from '../types/domain';
+
+export type ActiveNav = 'dashboard' | 'projects' | 'my-tasks' | 'dm' | 'staff';
+
+interface WorkspaceState {
+  activeNav: ActiveNav;
+  selectedProjectId: string | null;
+  selectedConversationId: string | null;
+  selectedTaskId: string | null;
+  notificationsOpen: boolean;
+  quickSearchOpen: boolean;
+  quickTaskOpen: boolean;
+
+  users: User[];
+  projects: Project[];
+  projectTasks: Record<string, Task[]>;
+  projectStageLogs: Record<string, ProjectStageLog[]>;
+  myTasks: Task[];
+  conversations: Conversation[];
+  messagesByConversation: Record<string, Message[]>;
+  nextCursorByConversation: Record<string, string | null>;
+  notifications: NotificationItem[];
+  analytics: AnalyticsOverview | null;
+  onlineUserIds: string[];
+  typingByConversation: Record<string, string[]>;
+  loadingWorkspace: boolean;
+  error: string | null;
+
+  setActiveNav: (nav: ActiveNav) => void;
+  selectProject: (projectId: string | null) => void;
+  selectConversation: (conversationId: string | null) => void;
+  selectTask: (taskId: string | null) => void;
+  setNotificationsOpen: (open: boolean) => void;
+  setQuickSearchOpen: (open: boolean) => void;
+  setQuickTaskOpen: (open: boolean) => void;
+
+  reset: () => void;
+  bootstrap: () => Promise<void>;
+  refreshProjects: () => Promise<void>;
+  refreshUsers: () => Promise<void>;
+  refreshAnalytics: () => Promise<void>;
+  loadProjectDetail: (projectId: string) => Promise<void>;
+  loadMyTasks: () => Promise<void>;
+  loadMessages: (conversationId: string) => Promise<void>;
+  loadOlderMessages: (conversationId: string) => Promise<void>;
+  upsertMessage: (message: Message) => void;
+  openDirectChat: (targetUserId: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  markNotificationRead: (notificationId: string) => Promise<void>;
+  bindRealtime: (currentUserId: string) => () => void;
+}
+
+const initialWorkspaceData = {
+  activeNav: 'projects' as ActiveNav,
+  selectedProjectId: null as string | null,
+  selectedConversationId: null as string | null,
+  selectedTaskId: null as string | null,
+  notificationsOpen: false,
+  quickSearchOpen: false,
+  quickTaskOpen: false,
+
+  users: [] as User[],
+  projects: [] as Project[],
+  projectTasks: {} as Record<string, Task[]>,
+  projectStageLogs: {} as Record<string, ProjectStageLog[]>,
+  myTasks: [] as Task[],
+  conversations: [] as Conversation[],
+  messagesByConversation: {} as Record<string, Message[]>,
+  nextCursorByConversation: {} as Record<string, string | null>,
+  notifications: [] as NotificationItem[],
+  analytics: null as AnalyticsOverview | null,
+  onlineUserIds: [] as string[],
+  typingByConversation: {} as Record<string, string[]>,
+  loadingWorkspace: false,
+  error: null as string | null,
+};
+
+export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
+  ...initialWorkspaceData,
+
+  reset: () => set({ ...initialWorkspaceData }),
+
+  setActiveNav: (nav) => set({ activeNav: nav }),
+  selectProject: (projectId) => {
+    set({ selectedProjectId: projectId, activeNav: 'projects', selectedTaskId: null });
+    if (projectId) {
+      void get().loadProjectDetail(projectId);
+    }
+  },
+  selectConversation: (conversationId) => {
+    set({ selectedConversationId: conversationId, activeNav: 'dm' });
+    if (conversationId) {
+      void get().loadMessages(conversationId);
+    }
+  },
+  selectTask: (taskId) => set({ selectedTaskId: taskId }),
+  setNotificationsOpen: (open) => set({ notificationsOpen: open }),
+  setQuickSearchOpen: (open) => set({ quickSearchOpen: open }),
+  setQuickTaskOpen: (open) => set({ quickTaskOpen: open }),
+
+  bootstrap: async () => {
+    set({ loadingWorkspace: true, error: null });
+    try {
+      const [users, projects, myTasks, conversations, notifications, analytics] = await Promise.all([
+        api.listUsers(),
+        api.listProjects(),
+        api.listMyTasks(),
+        api.listConversations(),
+        api.listNotifications(),
+        api.getAnalyticsOverview().catch(() => null),
+      ]);
+      const firstProjectId = get().selectedProjectId ?? projects[0]?.id ?? null;
+      set({
+        users,
+        projects,
+        myTasks,
+        conversations,
+        notifications,
+        analytics,
+        selectedProjectId: firstProjectId,
+        loadingWorkspace: false,
+      });
+      if (firstProjectId) {
+        void get().loadProjectDetail(firstProjectId);
+      }
+    } catch (err) {
+      set({
+        loadingWorkspace: false,
+        error: err instanceof Error ? err.message : 'Không thể tải dữ liệu workspace',
+      });
+    }
+  },
+
+  refreshProjects: async () => {
+    const projects = await api.listProjects();
+    set((state) => ({
+      projects,
+      selectedProjectId: projects.some((p) => p.id === state.selectedProjectId)
+        ? state.selectedProjectId
+        : (projects[0]?.id ?? null),
+    }));
+  },
+
+  refreshUsers: async () => {
+    const users = await api.listUsers();
+    set({ users });
+    void get().refreshAnalytics();
+  },
+
+  refreshAnalytics: async () => {
+    try {
+      const analytics = await api.getAnalyticsOverview();
+      set({ analytics });
+    } catch {
+    }
+  },
+
+  loadProjectDetail: async (projectId) => {
+    const [tasks, stageLogs] = await Promise.all([
+      api.listProjectTasks(projectId),
+      api.listProjectStageLogs(projectId),
+    ]);
+    set((state) => ({
+      projectTasks: { ...state.projectTasks, [projectId]: tasks },
+      projectStageLogs: { ...state.projectStageLogs, [projectId]: stageLogs },
+    }));
+
+    const project = get().projects.find((p) => p.id === projectId);
+    const conv =
+      get().conversations.find((c) => c.type === 'project' && c.projectId === projectId) ??
+      (project?.conversationId ? { id: project.conversationId } : null);
+    if (conv) {
+      await get().loadMessages(conv.id);
+    }
+  },
+
+  loadMyTasks: async () => {
+    const myTasks = await api.listMyTasks();
+    set({ myTasks });
+  },
+
+  loadMessages: async (conversationId) => {
+    const res = await api.listMessages(conversationId);
+    set((state) => ({
+      messagesByConversation: {
+        ...state.messagesByConversation,
+        [conversationId]: res.items,
+      },
+      nextCursorByConversation: {
+        ...state.nextCursorByConversation,
+        [conversationId]: res.nextCursor,
+      },
+    }));
+  },
+
+  loadOlderMessages: async (conversationId) => {
+    const cursor = get().nextCursorByConversation[conversationId];
+    if (!cursor) return;
+    const res = await api.listMessages(conversationId, cursor);
+    set((state) => {
+      const existing = state.messagesByConversation[conversationId] ?? [];
+      const existingIds = new Set(existing.map((m) => m.id));
+      const older = res.items.filter((m) => !existingIds.has(m.id));
+      return {
+        messagesByConversation: {
+          ...state.messagesByConversation,
+          [conversationId]: [...older, ...existing],
+        },
+        nextCursorByConversation: {
+          ...state.nextCursorByConversation,
+          [conversationId]: res.nextCursor,
+        },
+      };
+    });
+  },
+
+  upsertMessage: (message) => {
+    set((state) => {
+      const list = state.messagesByConversation[message.conversationId] ?? [];
+      const exists = list.some((m) => m.id === message.id);
+      return {
+        messagesByConversation: {
+          ...state.messagesByConversation,
+          [message.conversationId]: exists
+            ? list.map((m) => (m.id === message.id ? message : m))
+            : [...list, message],
+        },
+      };
+    });
+  },
+
+  openDirectChat: async (targetUserId) => {
+    const conv = await api.openDirectConversation(targetUserId);
+    set((state) => ({
+      conversations: state.conversations.some((c) => c.id === conv.id)
+        ? state.conversations
+        : [conv, ...state.conversations],
+      selectedConversationId: conv.id,
+      activeNav: 'dm',
+    }));
+    await get().loadMessages(conv.id);
+  },
+
+  markNotificationRead: async (notificationId) => {
+    await api.markNotificationRead(notificationId);
+    set((state) => ({
+      notifications: state.notifications.map((n) =>
+        n.id === notificationId ? { ...n, isRead: true } : n,
+      ),
+    }));
+  },
+
+  markAllNotificationsRead: async () => {
+    await api.markAllNotificationsRead();
+    set((state) => ({
+      notifications: state.notifications.map((n) => ({ ...n, isRead: true })),
+    }));
+  },
+
+  bindRealtime: (currentUserId) => {
+    const socket = connectSocket();
+
+    const onPresenceUpdate = (payload: { onlineUserIds: string[] }) => {
+      set({ onlineUserIds: payload.onlineUserIds });
+    };
+
+    const onNewMessage = (message: Message) => {
+      get().upsertMessage(message);
+      if (message.senderId === currentUserId) return;
+
+      const state = get();
+      const activeProject = state.projects.find((p) => p.id === state.selectedProjectId);
+      const activeProjectConvId =
+        state.conversations.find(
+          (c) => c.type === 'project' && c.projectId === state.selectedProjectId,
+        )?.id ?? activeProject?.conversationId;
+
+      const viewingDm = state.activeNav === 'dm' && state.selectedConversationId === message.conversationId;
+      const viewingProjectChat =
+        state.activeNav === 'projects' && activeProjectConvId === message.conversationId;
+
+      if (document.hidden || (!viewingDm && !viewingProjectChat)) {
+        void notifyDesktop(`Tin nhắn từ ${message.sender.fullName}`, message.content);
+      }
+    };
+
+    const onMessageReactionUpdated = (message: Message) => {
+      get().upsertMessage(message);
+    };
+
+    const onTypingStart = (payload: { conversationId: string; userName: string }) => {
+      set((state) => {
+        const current = state.typingByConversation[payload.conversationId] ?? [];
+        if (current.includes(payload.userName)) return state;
+        return {
+          typingByConversation: {
+            ...state.typingByConversation,
+            [payload.conversationId]: [...current, payload.userName],
+          },
+        };
+      });
+    };
+
+    const onTypingStop = (payload: { conversationId: string; userName: string }) => {
+      set((state) => ({
+        typingByConversation: {
+          ...state.typingByConversation,
+          [payload.conversationId]: (state.typingByConversation[payload.conversationId] ?? []).filter(
+            (name) => name !== payload.userName,
+          ),
+        },
+      }));
+    };
+
+    const onProjectStageUpdated = (payload: {
+      projectId: string;
+      currentStage: ProjectStage;
+      progressPercent?: number;
+    }) => {
+      set((state) => ({
+        projects: state.projects.map((p) =>
+          p.id === payload.projectId
+            ? {
+                ...p,
+                currentStage: payload.currentStage,
+                progressPercent: payload.progressPercent ?? p.progressPercent,
+              }
+            : p,
+        ),
+      }));
+      if (get().selectedProjectId === payload.projectId) {
+        void api.listProjectStageLogs(payload.projectId).then((logs) => {
+          set((state) => ({
+            projectStageLogs: { ...state.projectStageLogs, [payload.projectId]: logs },
+          }));
+        });
+      }
+      void get().refreshAnalytics();
+    };
+
+    const onProjectDeleted = (payload: { projectId: string }) => {
+      set((state) => {
+        const remaining = state.projects.filter((p) => p.id !== payload.projectId);
+        return {
+          projects: remaining,
+          selectedProjectId:
+            state.selectedProjectId === payload.projectId
+              ? (remaining[0]?.id ?? null)
+              : state.selectedProjectId,
+        };
+      });
+      void get().refreshAnalytics();
+    };
+
+    const onTaskAssigned = (payload: { task: Task }) => {
+      void get().loadMyTasks();
+      void get().refreshAnalytics();
+      if (get().selectedProjectId === payload.task.projectId) {
+        void get().loadProjectDetail(payload.task.projectId);
+      }
+    };
+
+    const onTaskUpdated = (payload: { projectId: string }) => {
+      void get().refreshProjects();
+      void get().loadMyTasks();
+      void get().refreshAnalytics();
+      if (get().selectedProjectId === payload.projectId) {
+        void get().loadProjectDetail(payload.projectId);
+      }
+    };
+
+    const onProgressReminder = (notification: NotificationItem) => {
+      set((state) => ({
+        notifications: [notification, ...state.notifications],
+      }));
+      void notifyDesktop(notification.title, notification.body);
+    };
+
+    socket.on('presence_update', onPresenceUpdate);
+    socket.on('new_message', onNewMessage);
+    socket.on('message_reaction_updated', onMessageReactionUpdated);
+    socket.on('typing_start', onTypingStart);
+    socket.on('typing_stop', onTypingStop);
+    socket.on('project_stage_updated', onProjectStageUpdated);
+    socket.on('project_deleted', onProjectDeleted);
+    socket.on('task_assigned', onTaskAssigned);
+    socket.on('task_updated', onTaskUpdated);
+    socket.on('progress_reminder', onProgressReminder);
+
+    return () => {
+      socket.off('presence_update', onPresenceUpdate);
+      socket.off('new_message', onNewMessage);
+      socket.off('message_reaction_updated', onMessageReactionUpdated);
+      socket.off('typing_start', onTypingStart);
+      socket.off('typing_stop', onTypingStop);
+      socket.off('project_stage_updated', onProjectStageUpdated);
+      socket.off('project_deleted', onProjectDeleted);
+      socket.off('task_assigned', onTaskAssigned);
+      socket.off('task_updated', onTaskUpdated);
+      socket.off('progress_reminder', onProgressReminder);
+    };
+  },
+}));

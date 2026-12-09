@@ -1,0 +1,105 @@
+import { Router } from 'express';
+import { requireAuth, requireBoss } from '../middleware/auth.js';
+import { uploadSingle } from '../middleware/upload.js';
+import { AuthService } from '../services/auth.service.js';
+import { UserService } from '../services/user.service.js';
+import { ProjectService } from '../services/project.service.js';
+import { TaskService } from '../services/task.service.js';
+import { ChatService } from '../services/chat.service.js';
+import { NotificationService } from '../services/notification.service.js';
+import { AnalyticsService } from '../services/analytics.service.js';
+import { AuthController } from '../controllers/auth.controller.js';
+import { UserController } from '../controllers/user.controller.js';
+import { ProjectController } from '../controllers/project.controller.js';
+import { ProjectMemberController } from '../controllers/project-member.controller.js';
+import { TaskController } from '../controllers/task.controller.js';
+import { ConversationController } from '../controllers/conversation.controller.js';
+import { MessageController } from '../controllers/message.controller.js';
+import { NotificationController } from '../controllers/notification.controller.js';
+import { AnalyticsController } from '../controllers/analytics.controller.js';
+
+export function createApiRouter(): Router {
+  const router = Router();
+
+  const authService = new AuthService();
+  const userService = new UserService();
+  const projectService = new ProjectService();
+  const taskService = new TaskService(projectService);
+  const chatService = new ChatService(projectService, taskService);
+  const notificationService = new NotificationService();
+  const analyticsService = new AnalyticsService();
+
+  const authController = new AuthController(authService);
+  const userController = new UserController(userService);
+  const projectController = new ProjectController(projectService);
+  const projectMemberController = new ProjectMemberController(projectService);
+  const taskController = new TaskController(taskService);
+  const conversationController = new ConversationController(chatService);
+  const messageController = new MessageController(chatService);
+  const notificationController = new NotificationController(notificationService);
+  const analyticsController = new AnalyticsController(analyticsService);
+
+  router.get('/analytics/overview', requireAuth, analyticsController.overview);
+
+  router.post('/auth/login', authController.login);
+  router.get('/auth/me', requireAuth, authController.me);
+
+  router.get('/users', requireAuth, userController.list);
+  router.post('/users', requireAuth, requireBoss, userController.create);
+  router.patch('/users/:id', requireAuth, requireBoss, userController.update);
+
+  router.get('/projects', requireAuth, projectController.list);
+  router.post('/projects', requireAuth, requireBoss, projectController.create);
+  router.get('/projects/:id', requireAuth, projectController.getById);
+  router.patch('/projects/:id', requireAuth, projectController.update);
+  router.delete('/projects/:id', requireAuth, requireBoss, projectController.remove);
+  router.patch('/projects/:id/stage', requireAuth, projectController.updateStage);
+  router.get('/projects/:id/stage-logs', requireAuth, projectController.listStageLogs);
+
+  router.post('/projects/:id/members', requireAuth, requireBoss, projectMemberController.add);
+  router.patch(
+    '/projects/:id/members/:userId',
+    requireAuth,
+    requireBoss,
+    projectMemberController.updateRole,
+  );
+  router.delete(
+    '/projects/:id/members/:userId',
+    requireAuth,
+    requireBoss,
+    projectMemberController.remove,
+  );
+
+  router.get('/projects/:id/tasks', requireAuth, taskController.listByProject);
+  router.post('/projects/:id/tasks', requireAuth, taskController.create);
+  router.get('/tasks/my-tasks', requireAuth, taskController.listMine);
+  router.patch('/tasks/:id', requireAuth, taskController.update);
+  router.delete('/tasks/:id', requireAuth, taskController.remove);
+
+  router.get('/conversations', requireAuth, conversationController.list);
+  router.post('/conversations/direct', requireAuth, conversationController.openDirect);
+  router.get('/conversations/:id/messages', requireAuth, conversationController.listMessages);
+  router.post('/conversations/:id/messages', requireAuth, conversationController.sendMessage);
+  router.post(
+    '/conversations/:id/attachments',
+    requireAuth,
+    uploadSingle,
+    conversationController.uploadAttachment,
+  );
+  router.get(
+    '/conversations/:id/attachments/:filename',
+    requireAuth,
+    conversationController.getAttachment,
+  );
+  router.patch('/conversations/:id/read', requireAuth, conversationController.markRead);
+
+  router.post('/messages/:id/reactions', requireAuth, messageController.toggleReaction);
+  router.patch('/messages/:id/pin', requireAuth, messageController.togglePin);
+  router.post('/messages/:id/convert-to-task', requireAuth, messageController.convertToTask);
+
+  router.get('/notifications', requireAuth, notificationController.list);
+  router.patch('/notifications/read-all', requireAuth, notificationController.markAllRead);
+  router.patch('/notifications/:id/read', requireAuth, notificationController.markRead);
+
+  return router;
+}

@@ -1,0 +1,373 @@
+import { useState, type ReactNode } from 'react';
+import {
+  Bell,
+  CheckSquare,
+  FolderKanban,
+  Layers,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Plus,
+  Search,
+  Users,
+  X,
+} from 'lucide-react';
+import { useAuthStore } from '../stores/auth.store';
+import { useWorkspaceStore, type ActiveNav } from '../stores/workspace.store';
+import { canCreateProject, getProjectRole, isBoss } from '../lib/permissions';
+import { getDeadlineHealth, getInitials } from '../lib/workspace';
+
+interface AppShellProps {
+  children: ReactNode;
+  onOpenCreateProject: () => void;
+}
+
+const healthDotClass: Record<string, string> = {
+  overdue: 'bg-rose-500',
+  due_soon: 'bg-amber-400',
+  on_track: 'bg-emerald-500',
+  completed: 'bg-slate-400',
+  none: 'bg-slate-300',
+};
+
+const navTitleMap: Record<ActiveNav, string> = {
+  dashboard: 'Tổng quan',
+  projects: 'Dự án',
+  'my-tasks': 'Việc của tôi',
+  dm: 'Tin nhắn 1-1',
+  staff: 'Nhân sự',
+};
+
+export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
+  const { user, logout } = useAuthStore();
+  const {
+    activeNav,
+    setActiveNav,
+    projects,
+    selectedProjectId,
+    selectProject,
+    users,
+    onlineUserIds,
+    openDirectChat,
+    notifications,
+    setNotificationsOpen,
+    setQuickSearchOpen,
+  } = useWorkspaceStore();
+
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const bossUser = isBoss(user);
+
+  const navItems: { id: ActiveNav; label: string; icon: typeof FolderKanban; hidden?: boolean }[] =
+    [
+      {
+        id: 'dashboard',
+        label: bossUser ? 'Tổng quan' : 'Thống kê của tôi',
+        icon: LayoutDashboard,
+      },
+      { id: 'projects', label: 'Dự án', icon: FolderKanban },
+      { id: 'my-tasks', label: 'Việc của tôi', icon: CheckSquare },
+      { id: 'dm', label: 'Tin nhắn 1-1', icon: MessageSquare },
+      { id: 'staff', label: 'Nhân sự', icon: Users, hidden: !bossUser },
+    ];
+
+  const colleagues = users.filter((u) => u.id !== user?.id && u.isActive);
+
+  const handleNavClick = (id: ActiveNav) => {
+    setActiveNav(id);
+    setMobileMenuOpen(false);
+  };
+
+  const handleProjectClick = (id: string) => {
+    selectProject(id);
+    setMobileMenuOpen(false);
+  };
+
+  const handleDirectClick = (id: string) => {
+    void openDirectChat(id);
+    setMobileMenuOpen(false);
+  };
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-white">
+      <div className="border-b border-slate-200 px-4 py-3.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
+              <Layers className="h-4 w-4" />
+            </div>
+            <div className="text-[16px] font-semibold tracking-tight text-slate-900">Velo</div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:hidden"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setMobileMenuOpen(false);
+            setQuickSearchOpen(true);
+          }}
+          className="mt-3 flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[13px] font-medium text-slate-500 transition hover:border-slate-300 hover:bg-slate-100"
+        >
+          <span className="flex items-center gap-2">
+            <Search className="h-3.5 w-3.5 text-slate-400" />
+            Tìm nhanh...
+          </span>
+          <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+            ⌘K
+          </kbd>
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-3 py-3">
+        <nav className="space-y-1">
+          {navItems
+            .filter((item) => !item.hidden)
+            .map((item) => {
+              const Icon = item.icon;
+              const active = activeNav === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleNavClick(item.id)}
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[14px] font-medium transition ${
+                    active
+                      ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200/80'
+                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${active ? 'text-indigo-600' : 'text-slate-400'}`}
+                  />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+        </nav>
+
+        <div className="mt-5 mb-1.5 flex items-center justify-between px-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Dự án ({projects.length})
+          </span>
+          {canCreateProject(user) && (
+            <button
+              type="button"
+              title="Tạo dự án mới"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenCreateProject();
+              }}
+              className="rounded-md p-1 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {projects.length === 0 ? (
+          <div className="px-2 py-2 text-[13px] text-slate-400">Chưa có dự án nào.</div>
+        ) : (
+          <div className="space-y-0.5">
+            {projects.map((project) => {
+              const selected = activeNav === 'projects' && selectedProjectId === project.id;
+              const health = getDeadlineHealth(
+                project.deadline,
+                project.currentStage === 'completed',
+              );
+              const role = getProjectRole(user, project);
+              return (
+                <button
+                  key={project.id}
+                  type="button"
+                  onClick={() => handleProjectClick(project.id)}
+                  className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[14px] font-medium transition ${
+                    selected
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${healthDotClass[health] ?? 'bg-slate-300'}`}
+                  />
+                  <span className="min-w-0 flex-1 truncate">
+                    <span className={`mr-1.5 text-[12px] ${selected ? 'text-indigo-100' : 'text-slate-400'}`}>
+                      {project.code}
+                    </span>
+                    {project.name}
+                  </span>
+                  {role === 'lead' && !bossUser && (
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                        selected ? 'bg-indigo-500 text-white' : 'bg-sky-50 text-sky-700'
+                      }`}
+                    >
+                      Lead
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="mt-5 mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          Tin nhắn 1-1 ({colleagues.length})
+        </div>
+
+        {colleagues.length === 0 ? (
+          <div className="px-2 py-2 text-[13px] text-slate-400">Chưa có nhân sự khác.</div>
+        ) : (
+          <div className="space-y-0.5">
+            {colleagues.map((person) => {
+              const online = onlineUserIds.includes(person.id);
+              return (
+                <button
+                  key={person.id}
+                  type="button"
+                  onClick={() => handleDirectClick(person.id)}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[14px] font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
+                >
+                  <div className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[10px] font-semibold text-slate-700">
+                    {getInitials(person.fullName)}
+                    <span
+                      className={`absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-white ${
+                        online ? 'bg-emerald-500' : 'bg-slate-300'
+                      }`}
+                    />
+                  </div>
+                  <span className="min-w-0 flex-1 truncate">{person.fullName}</span>
+                  {person.systemRole === 'boss' && (
+                    <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                      Boss
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-3.5 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[12px] font-semibold text-indigo-700">
+            {getInitials(user?.fullName ?? 'U')}
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-[13px] font-semibold text-slate-900">
+              {user?.fullName}
+            </div>
+            <div className="text-[11px] font-medium text-slate-500">
+              {bossUser ? 'Boss / Admin' : 'Nhân viên'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            title="Thông báo"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setNotificationsOpen(true);
+            }}
+            className="relative flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900"
+          >
+            <Bell className="h-4 w-4" />
+            {unreadCount > 0 && (
+              <span className="absolute top-1 right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            title="Đăng xuất"
+            onClick={logout}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-600"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex h-full w-full flex-col overflow-hidden bg-slate-50 lg:flex-row">
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 lg:hidden">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            title="Mở menu"
+            onClick={() => setMobileMenuOpen(true)}
+            className="rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+          <div className="flex items-center gap-2">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white">
+              <Layers className="h-3.5 w-3.5" />
+            </div>
+            <span className="text-[15px] font-semibold text-slate-900">
+              {activeNav === 'dashboard' && !bossUser ? 'Thống kê của tôi' : navTitleMap[activeNav]}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            title="Tìm nhanh (Ctrl/Cmd + K)"
+            onClick={() => setQuickSearchOpen(true)}
+            className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
+          >
+            <Search className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            title="Thông báo"
+            onClick={() => setNotificationsOpen(true)}
+            className="relative rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
+          >
+            <Bell className="h-4 w-4" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
+          </button>
+        </div>
+      </header>
+
+      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:block xl:w-72">
+        {sidebarContent}
+      </aside>
+
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-slate-950/40 backdrop-blur-[1px]"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 h-full w-72 max-w-[85vw] border-r border-slate-200 bg-white shadow-xl">
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+
+      <main className="min-w-0 flex-1 overflow-hidden">{children}</main>
+    </div>
+  );
+}

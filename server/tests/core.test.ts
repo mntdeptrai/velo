@@ -1,0 +1,225 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import request from 'supertest';
+import { Prisma } from '@prisma/client';
+import multer from 'multer';
+import type { NextFunction, Request, Response } from 'express';
+import { computeProjectProgress } from '../src/services/progress.js';
+import { buildAnalyticsOverview } from '../src/services/analytics.service.js';
+import { classifyDeadlineWindow, cleanupExpiredAttachments } from '../src/jobs/reminder.job.js';
+import { errorHandler } from '../src/middleware/error-handler.js';
+import { createApp } from '../src/app.js';
+
+describe('computeProjectProgress', () => {
+  it('returns 0 when project has no tasks', () => {
+    expect(computeProjectProgress([])).toBe(0);
+  });
+
+  it('computes weighted average using estimateHours and treats done as 100%', () => {
+    const progress = computeProjectProgress([
+      { estimateHours: 10, progressPercent: 50, status: 'done' },
+      { estimateHours: 10, progressPercent: 20, status: 'in_progress' },
+    ]);
+    expect(progress).toBe(60);
+  });
+
+  it('falls back to unweighted average when all estimateHours are 0', () => {
+    const progress = computeProjectProgress([
+      { estimateHours: 0, progressPercent: 0, status: 'done' },
+      { estimateHours: 0, progressPercent: 50, status: 'in_progress' },
+    ]);
+    expect(progress).toBe(75);
+  });
+});
+
+describe('classifyDeadlineWindow', () => {
+  const now = new Date('2026-12-09T09:00:00.000Z');
+
+  it('classifies overdue, 2h, 24h, and outside windows accurately', () => {
+    expect(classifyDeadlineWindow(new Date('2026-12-09T08:59:00.000Z'), now)).toBe('overdue');
+    expect(classifyDeadlineWindow(new Date('2026-12-09T10:30:00.000Z'), now)).toBe('2h');
+    expect(classifyDeadlineWindow(new Date('2026-12-10T05:00:00.000Z'), now)).toBe('24h');
+    expect(classifyDeadlineWindow(new Date('2026-12-12T09:00:00.000Z'), now)).toBeNull();
+  });
+});
+
+describe('HTTP boundary checks', () => {
+  const app = createApp();
+
+  it('returns 200 on /health and 401 on protected routes without token', async () => {
+    const health = await request(app).get('/health');
+    expect(health.status).toBe(200);
+    expect(health.body).toEqual({ ok: true });
+
+    const projects = await request(app).get('/api/projects');
+    expect(projects.status).toBe(401);
+
+    const attachment = await request(app).get('/api/conversations/conv-1/attachments/file.png');
+    expect(attachment.status).toBe(401);
+
+    const staticUpload = await request(app).get('/uploads/file.png');
+    expect(staticUpload.status).toBe(404);
+
+    const analytics = await request(app).get('/api/analytics/overview');
+    expect(analytics.status).toBe(401);
+  });
+});
+
+describe('buildAnalyticsOverview', () => {
+  it('computes completed, incomplete, overdue counts and deduplicates multi-role assignees', () => {
+    const now = new Date('2026-12-09T10:00:00.000Z');
+    const overview = buildAnalyticsOverview(
+      [
+        { id: 'u1', fullName: 'An', email: 'an', systemRole: 'staff' },
+        { id: 'u2', fullName: 'Binh', email: 'binh', systemRole: 'staff' },
+      ],
+      [
+        { id: 'p1', currentStage: 'implementation', deadline: new Date('2026-12-08T00:00:00.000Z') },
+        { id: 'p2', currentStage: 'completed', deadline: null },
+      ],
+      [
+        {
+          id: 't1',
+          status: 'done',
+          deadline: new Date('2026-12-08T00:00:00.000Z'),
+          assignees: [{ userId: 'u1' }, { userId: 'u1' }],
+        },
+        {
+          id: 't2',
+          status: 'in_progress',
+          deadline: new Date('2026-12-08T12:00:00.000Z'),
+          assignees: [{ userId: 'u1' }],
+        },
+        {
+          id: 't3',
+          status: 'todo',
+          deadline: new Date('2026-12-12T12:00:00.000Z'),
+          assignees: [{ userId: 'u2' }],
+        },
+      ],
+      now,
+    );
+
+    expect(overview.summary).toEqual({
+      totalProjects: 2,
+      overdueProjects: 1,
+      dueSoonProjects: 0,
+      completedProjects: 1,
+      totalTasks: 3,
+      completedTasks: 1,
+      incompleteTasks: 2,
+      overdueTasks: 1,
+      completionRate: 33,
+    });
+
+    expect(overview.memberStats[0]).toMatchObject({
+      userId: 'u1',
+      totalTasks: 2,
+      completedTasks: 1,
+      incompleteTasks: 1,
+      overdueTasks: 1,
+      completionRate: 50,
+    });
+    expect(overview.memberStats[1]).toMatchObject({
+      userId: 'u2',
+      totalTasks: 1,
+      completedTasks: 0,
+      incompleteTasks: 1,
+      overdueTasks: 0,
+      completionRate: 0,
+    });
+  });
+});
+
+describe('errorHandler mapping', () => {
+  const createMockRes = () => {
+    const res = {
+      statusCode: 0,
+      payload: null as unknown,
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(body: unknown) {
+        this.payload = body;
+        return this;
+      },
+    };
+    return res;
+  };
+
+  it('maps Prisma known errors, Multer errors, and masks 500 errors', () => {
+    const req = {} as Request;
+    const next = (() => {}) as NextFunction;
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const res404 = createMockRes();
+    errorHandler(
+      new Prisma.PrismaClientKnownRequestError('not found', { code: 'P2025', clientVersion: '6' }),
+      req,
+      res404 as unknown as Response,
+      next,
+    );
+    expect(res404.statusCode).toBe(404);
+
+    const res409 = createMockRes();
+    errorHandler(
+      new Prisma.PrismaClientKnownRequestError('unique', { code: 'P2002', clientVersion: '6' }),
+      req,
+      res409 as unknown as Response,
+      next,
+    );
+    expect(res409.statusCode).toBe(409);
+
+    const res400 = createMockRes();
+    errorHandler(
+      new Prisma.PrismaClientKnownRequestError('fk', { code: 'P2003', clientVersion: '6' }),
+      req,
+      res400 as unknown as Response,
+      next,
+    );
+    expect(res400.statusCode).toBe(400);
+
+    const res413 = createMockRes();
+    errorHandler(
+      new multer.MulterError('LIMIT_FILE_SIZE'),
+      req,
+      res413 as unknown as Response,
+      next,
+    );
+    expect(res413.statusCode).toBe(413);
+
+    const res500 = createMockRes();
+    errorHandler(new Error('sensitive db string'), req, res500 as unknown as Response, next);
+    expect(res500.statusCode).toBe(500);
+    expect(res500.payload).toEqual({ error: 'Internal server error' });
+
+    consoleSpy.mockRestore();
+  });
+});
+
+describe('cleanupExpiredAttachments', () => {
+  it('deletes files older than TTL and keeps fresh files', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'velo-ttl-'));
+    try {
+      const oldFile = path.join(tmpDir, 'old.txt');
+      const freshFile = path.join(tmpDir, 'fresh.txt');
+      await fs.writeFile(oldFile, 'old');
+      await fs.writeFile(freshFile, 'fresh');
+
+      const now = new Date('2026-12-09T10:00:00.000Z');
+      const expiredTime = new Date(now.getTime() - 31 * 24 * 60 * 60 * 1000);
+      await fs.utimes(oldFile, expiredTime, expiredTime);
+
+      const removed = await cleanupExpiredAttachments(tmpDir, 30, now);
+      expect(removed).toBe(1);
+
+      const remaining = await fs.readdir(tmpDir);
+      expect(remaining).toEqual(['fresh.txt']);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

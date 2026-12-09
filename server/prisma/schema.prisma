@@ -1,0 +1,286 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SystemRole {
+  boss
+  staff
+}
+
+enum ProjectRole {
+  lead
+  member
+}
+
+enum ProjectStage {
+  survey
+  quotation
+  implementation
+  testing
+  review
+  completed
+}
+
+enum TaskPriority {
+  low
+  medium
+  high
+  urgent
+}
+
+enum TaskStatus {
+  todo
+  in_progress
+  review
+  done
+}
+
+enum TaskAssigneeRole {
+  owner
+  collaborator
+  reviewer
+}
+
+enum ConversationType {
+  project
+  direct
+}
+
+enum MessageType {
+  text
+  file
+  image
+  task_card
+  system
+}
+
+enum NotificationType {
+  task_assigned
+  stage_changed
+  mention
+  deadline_soon
+  overdue
+  daily_digest
+}
+
+enum NotificationReferenceType {
+  project
+  task
+  message
+}
+
+model User {
+  id           String    @id @default(uuid())
+  fullName     String    @map("full_name")
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  avatarUrl    String?   @map("avatar_url")
+  systemRole   SystemRole @default(staff) @map("system_role")
+  isActive     Boolean   @default(true) @map("is_active")
+  lastSeenAt   DateTime? @map("last_seen_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  createdProjects           Project[]                 @relation("ProjectCreator")
+  projectMemberships        ProjectMember[]           @relation("MemberUser")
+  addedProjectMembers       ProjectMember[]           @relation("MemberAdder")
+  stageChanges              ProjectStageLog[]
+  createdTasks              Task[]                    @relation("TaskCreator")
+  taskAssignments           TaskAssignee[]
+  conversationParticipants  ConversationParticipant[]
+  sentMessages              Message[]
+  messageReactions          MessageReaction[]
+  notifications             Notification[]
+
+  @@index([isActive])
+  @@map("users")
+}
+
+model Project {
+  id              String       @id @default(uuid())
+  code            String       @unique
+  name            String
+  clientName      String       @map("client_name")
+  description     String?
+  currentStage    ProjectStage @default(survey) @map("current_stage")
+  progressPercent Int          @default(0) @map("progress_percent")
+  startDate       DateTime?    @map("start_date")
+  deadline        DateTime?
+  createdBy       String       @map("created_by")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  creator      User              @relation("ProjectCreator", fields: [createdBy], references: [id])
+  members      ProjectMember[]
+  stageLogs    ProjectStageLog[]
+  tasks        Task[]
+  conversation Conversation?
+
+  @@index([currentStage])
+  @@index([deadline])
+  @@index([createdBy])
+  @@map("projects")
+}
+
+model ProjectMember {
+  id          String      @id @default(uuid())
+  projectId   String      @map("project_id")
+  userId      String      @map("user_id")
+  projectRole ProjectRole @default(member) @map("project_role")
+  addedBy     String      @map("added_by")
+  joinedAt    DateTime    @default(now()) @map("joined_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation("MemberUser", fields: [userId], references: [id], onDelete: Cascade)
+  adder   User    @relation("MemberAdder", fields: [addedBy], references: [id])
+
+  @@unique([projectId, userId])
+  @@index([userId])
+  @@map("project_members")
+}
+
+model ProjectStageLog {
+  id        String        @id @default(uuid())
+  projectId String        @map("project_id")
+  fromStage ProjectStage? @map("from_stage")
+  toStage   ProjectStage  @map("to_stage")
+  changedBy String        @map("changed_by")
+  note      String?
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  project       Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  changedByUser User    @relation(fields: [changedBy], references: [id])
+
+  @@index([projectId, createdAt])
+  @@map("project_stage_logs")
+}
+
+model Task {
+  id              String       @id @default(uuid())
+  projectId       String       @map("project_id")
+  stage           ProjectStage
+  title           String
+  description     String?
+  priority        TaskPriority @default(medium)
+  status          TaskStatus   @default(todo)
+  estimateHours   Float        @default(0) @map("estimate_hours")
+  progressPercent Int          @default(0) @map("progress_percent")
+  deadline        DateTime?
+  createdBy       String       @map("created_by")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  project        Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  creator        User           @relation("TaskCreator", fields: [createdBy], references: [id])
+  assignees      TaskAssignee[]
+  linkedMessages Message[]
+
+  @@index([projectId, stage])
+  @@index([status, deadline])
+  @@map("tasks")
+}
+
+model TaskAssignee {
+  id         String           @id @default(uuid())
+  taskId     String           @map("task_id")
+  userId     String           @map("user_id")
+  role       TaskAssigneeRole @default(owner)
+  assignedAt DateTime         @default(now()) @map("assigned_at")
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, userId, role])
+  @@index([userId])
+  @@map("task_assignees")
+}
+
+model Conversation {
+  id            String           @id @default(uuid())
+  type          ConversationType
+  projectId     String?          @unique @map("project_id")
+  lastMessageAt DateTime?        @map("last_message_at")
+  createdAt     DateTime         @default(now()) @map("created_at")
+
+  project      Project?                  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  participants ConversationParticipant[]
+  messages     Message[]
+
+  @@index([type, lastMessageAt])
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  id                String  @id @default(uuid())
+  conversationId    String  @map("conversation_id")
+  userId            String  @map("user_id")
+  lastReadMessageId String? @map("last_read_message_id")
+  isMuted           Boolean @default(false) @map("is_muted")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_participants")
+}
+
+model Message {
+  id             String      @id @default(uuid())
+  conversationId String      @map("conversation_id")
+  senderId       String      @map("sender_id")
+  content        String
+  messageType    MessageType @default(text) @map("message_type")
+  attachmentUrl  String?     @map("attachment_url")
+  linkedTaskId   String?     @map("linked_task_id")
+  replyToId      String?     @map("reply_to_id")
+  isPinned       Boolean     @default(false) @map("is_pinned")
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User              @relation(fields: [senderId], references: [id])
+  linkedTask   Task?             @relation(fields: [linkedTaskId], references: [id], onDelete: SetNull)
+  replyTo      Message?          @relation("MessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies      Message[]         @relation("MessageReply")
+  reactions    MessageReaction[]
+
+  @@index([conversationId, createdAt])
+  @@index([linkedTaskId])
+  @@map("messages")
+}
+
+model MessageReaction {
+  id        String   @id @default(uuid())
+  messageId String   @map("message_id")
+  userId    String   @map("user_id")
+  emoji     String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+  @@map("message_reactions")
+}
+
+model Notification {
+  id            String                    @id @default(uuid())
+  userId        String                    @map("user_id")
+  type          NotificationType
+  title         String
+  body          String
+  referenceType NotificationReferenceType @map("reference_type")
+  referenceId   String                    @map("reference_id")
+  dedupKey      String?                   @unique @map("dedup_key")
+  isRead        Boolean                   @default(false) @map("is_read")
+  createdAt     DateTime                  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}

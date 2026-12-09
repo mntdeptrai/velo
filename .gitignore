@@ -1,0 +1,10 @@
+node_modules/
+dist/
+server/.env
+server/uploads/*
+!server/uploads/.gitkeep
+desktop/src-tauri/target/
+*.log
+.DS_Store
+Thumbs.db
+docs/velo-full-test-recording.mp4
