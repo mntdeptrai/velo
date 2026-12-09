@@ -103,7 +103,6 @@ export function ProjectFormModal({ project, onClose }: CreateProjectModalProps) 
                 required
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="PRJ-01"
                 className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm uppercase outline-none focus:border-stone-900"
               />
             </div>
@@ -231,7 +230,6 @@ export function StageTransitionModal({
               rows={3}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Ví dụ: Khách hàng đã duyệt báo giá, bắt đầu code..."
               className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900"
             />
           </div>
@@ -583,7 +581,6 @@ export function CreateTaskModal({
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ví dụ: Code API thanh toán"
               className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900"
             />
           </div>

@@ -40,7 +40,6 @@ export function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin"
                 className="w-full rounded-lg border border-slate-300 bg-white py-2 pr-3 pl-9 text-[14px] text-slate-900 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100"
               />
             </div>
@@ -59,7 +58,6 @@ export function LoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
                 className="w-full rounded-lg border border-slate-300 bg-white py-2 pr-3 pl-9 text-[14px] text-slate-900 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100"
               />
             </div>
