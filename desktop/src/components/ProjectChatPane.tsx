@@ -33,7 +33,7 @@ import {
 } from '../lib/local-files';
 import { formatDateTime, getInitials } from '../lib/workspace';
 import type { Message } from '../types/domain';
-import { ChatImagePreview } from './ChatImagePreview';
+import { ChatImagePreview, ImageLightboxModal } from './ChatImagePreview';
 
 interface ProjectChatPaneProps {
   conversationId: string | null;
@@ -102,6 +102,7 @@ export function ProjectChatPane({
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [contextMsg, setContextMsg] = useState<{ msg: Message; x: number; y: number } | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<{ src: string; msg: Message } | null>(null);
   const [sending, setSending] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
@@ -472,6 +473,12 @@ export function ProjectChatPane({
                           Trạng thái: {msg.linkedTask.status} · Ưu tiên: {msg.linkedTask.priority}
                         </div>
                       </button>
+                    ) : msg.messageType === 'image' && msg.attachmentUrl ? (
+                      <ChatImagePreview
+                        url={msg.attachmentUrl}
+                        alt={msg.content}
+                        onOpenLightbox={(src) => setLightboxImage({ src, msg })}
+                      />
                     ) : (
                       <div
                         className={`inline-block rounded-xl px-3 py-2 text-left text-[13px] whitespace-pre-wrap ${
@@ -480,39 +487,24 @@ export function ProjectChatPane({
                             : 'border border-slate-200 bg-slate-50 text-slate-800'
                         }`}
                       >
-                        {msg.messageType === 'image' && msg.attachmentUrl ? (
-                          <ChatImagePreview
-                            url={msg.attachmentUrl}
-                            alt={msg.content}
-                            mine={mine}
-                            onOpen={() =>
-                              void handleOpenAttachment(msg.id, msg.attachmentUrl!, msg.content)
-                            }
-                          />
-                        ) : (
-                          renderMessageContent(
-                            msg.content,
-                            mine,
-                            activeConversation?.participants.map((p) => p.user.fullName) ?? [],
-                          )
+                        {renderMessageContent(
+                          msg.content,
+                          mine,
+                          activeConversation?.participants.map((p) => p.user.fullName) ?? [],
                         )}
                         {msg.attachmentUrl && (() => {
                           const savedLocal = getSavedLocalFile(msg.id);
-                          const isImage = msg.messageType === 'image';
-                          if (isImage && !savedLocal) return null;
                           return (
                             <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                              {!isImage && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void handleOpenAttachment(msg.id, msg.attachmentUrl!, msg.content)
-                                  }
-                                  className={`underline ${mine ? 'text-indigo-100' : 'text-indigo-600'}`}
-                                >
-                                  {savedLocal ? 'Mở file' : 'Tải & Mở'}
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleOpenAttachment(msg.id, msg.attachmentUrl!, msg.content)
+                                }
+                                className={`underline ${mine ? 'text-indigo-100' : 'text-indigo-600'}`}
+                              >
+                                {savedLocal ? 'Mở file' : 'Tải & Mở'}
+                              </button>
                               {savedLocal && (
                                 <button
                                   type="button"
@@ -776,6 +768,30 @@ export function ProjectChatPane({
           )}
         </div>
       )}
+
+      {lightboxImage && (() => {
+        const savedLocal = getSavedLocalFile(lightboxImage.msg.id);
+        return (
+          <ImageLightboxModal
+            src={lightboxImage.src}
+            title={lightboxImage.msg.content}
+            savedLocalPath={savedLocal?.absolutePath ?? null}
+            onOpenExternal={() =>
+              void handleOpenAttachment(
+                lightboxImage.msg.id,
+                lightboxImage.msg.attachmentUrl!,
+                lightboxImage.msg.content,
+              )
+            }
+            onRevealFolder={
+              savedLocal
+                ? () => void handleRevealAttachment(savedLocal.absolutePath)
+                : null
+            }
+            onClose={() => setLightboxImage(null)}
+          />
+        );
+      })()}
     </div>
   );
 }
