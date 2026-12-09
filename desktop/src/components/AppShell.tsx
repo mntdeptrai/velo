@@ -20,8 +20,10 @@ import { canCreateProject, getProjectRole, isBoss } from '../lib/permissions';
 import {
   getDeadlineHealth,
   getInitials,
+  getQuickAccessMap,
+  pickQuickAccessColleagues,
+  pickQuickAccessProjects,
   sortColleaguesByActivity,
-  sortProjectsByActivity,
 } from '../lib/workspace';
 import {
   checkAndDownloadUpdate,
@@ -65,6 +67,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
     openDirectChat,
     notifications,
     setNotificationsOpen,
+    openNotification,
     setQuickSearchOpen,
   } = useWorkspaceStore();
 
@@ -129,7 +132,12 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
     conversations,
     user?.id,
   );
-  const sortedProjects = sortProjectsByActivity(projects, conversations);
+  const quickUsage = getQuickAccessMap();
+  const quickProjects = pickQuickAccessProjects(projects, conversations, quickUsage, 4);
+  const quickColleagues = pickQuickAccessColleagues(colleagues, conversations, user?.id, quickUsage, 4);
+  const hasMoreQuickItems =
+    projects.length > quickProjects.length || colleagues.length > quickColleagues.length;
+  const recentNotifications = notifications.slice(0, 4);
 
   const handleNavClick = (id: ActiveNav) => {
     setActiveNav(id);
@@ -236,7 +244,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
 
         <div className="mt-5 mb-1.5 flex items-center justify-between px-2">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Dự án ({projects.length})
+            Truy cập nhanh
           </span>
           {canCreateProject(user) && (
             <button
@@ -253,11 +261,11 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
           )}
         </div>
 
-        {projects.length === 0 ? (
-          <div className="px-2 py-2 text-[13px] text-slate-400">Chưa có dự án nào.</div>
+        {quickProjects.length === 0 && quickColleagues.length === 0 ? (
+          <div className="px-2 py-2 text-[13px] text-slate-400">Chưa có mục truy cập nhanh.</div>
         ) : (
           <div className="space-y-0.5">
-            {sortedProjects.map((project) => {
+            {quickProjects.map((project) => {
               const selected = activeNav === 'projects' && selectedProjectId === project.id;
               const health = getDeadlineHealth(
                 project.deadline,
@@ -270,7 +278,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
                   key={project.id}
                   type="button"
                   onClick={() => handleProjectClick(project.id)}
-                  className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[14px] font-medium transition ${
+                  className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition ${
                     selected
                       ? 'bg-indigo-600 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
@@ -280,7 +288,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
                     className={`h-2 w-2 shrink-0 rounded-full ${healthDotClass[health] ?? 'bg-slate-300'}`}
                   />
                   <span className="min-w-0 flex-1 truncate">
-                    <span className={`mr-1.5 text-[12px] ${selected ? 'text-indigo-100' : 'text-slate-400'}`}>
+                    <span className={`mr-1.5 text-[11px] ${selected ? 'text-indigo-100' : 'text-slate-400'}`}>
                       {project.code}
                     </span>
                     {project.name}
@@ -306,18 +314,8 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
                 </button>
               );
             })}
-          </div>
-        )}
 
-        <div className="mt-5 mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Tin nhắn riêng ({colleagues.length})
-        </div>
-
-        {colleagues.length === 0 ? (
-          <div className="px-2 py-2 text-[13px] text-slate-400">Chưa có nhân sự khác.</div>
-        ) : (
-          <div className="space-y-0.5">
-            {colleagues.map((person) => {
+            {quickColleagues.map((person) => {
               const online = onlineUserIds.includes(person.id);
               const dmUnread = dmUnreadByUserId.get(person.id) ?? 0;
               return (
@@ -325,7 +323,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
                   key={person.id}
                   type="button"
                   onClick={() => handleDirectClick(person.id)}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[14px] font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                 >
                   <div className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[10px] font-semibold text-slate-700">
                     {getInitials(person.fullName)}
@@ -349,6 +347,72 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
                 </button>
               );
             })}
+
+            {hasMoreQuickItems && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setQuickSearchOpen(true);
+                }}
+                className="mt-1 w-full rounded-lg px-2.5 py-1 text-left text-[12px] font-medium text-indigo-600 hover:bg-indigo-50"
+              >
+                Xem thêm (⌘K)...
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="mt-5 mb-1.5 flex items-center justify-between border-t border-slate-100 px-2 pt-4">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Thông báo
+            </span>
+            {unreadCount > 0 && (
+              <span className="min-w-[18px] rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-white tabular-nums">
+                {formatBadgeCount(unreadCount)}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setNotificationsOpen(true);
+            }}
+            className="text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
+          >
+            Xem tất cả
+          </button>
+        </div>
+
+        {recentNotifications.length === 0 ? (
+          <div className="px-2 py-2 text-[13px] text-slate-400">Chưa có thông báo mới.</div>
+        ) : (
+          <div className="space-y-1">
+            {recentNotifications.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  openNotification(item);
+                  setMobileMenuOpen(false);
+                }}
+                className={`flex w-full items-start gap-2 rounded-lg px-2.5 py-1.5 text-left transition hover:bg-slate-100 ${
+                  item.isRead ? 'text-slate-600' : 'bg-indigo-50/60 text-slate-900'
+                }`}
+              >
+                <span
+                  className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
+                    item.isRead ? 'bg-slate-300' : 'bg-indigo-600'
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12px] font-medium">{item.title}</div>
+                  <div className="truncate text-[11px] text-slate-500">{item.body}</div>
+                </div>
+              </button>
+            ))}
           </div>
         )}
       </div>

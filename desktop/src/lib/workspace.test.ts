@@ -9,6 +9,8 @@ import {
 import {
   getDeadlineHealth,
   groupMyTasks,
+  pickQuickAccessColleagues,
+  pickQuickAccessProjects,
   sortColleaguesByActivity,
   sortProjectsByActivity,
 } from './workspace';
@@ -222,5 +224,41 @@ describe('workspace helpers', () => {
       'u-2',
       'u-1',
     ]);
+  });
+
+  it('picks quick access projects and colleagues prioritizing unread then recent/frequent within limit', () => {
+    const projectsList = Array.from({ length: 6 }, (_, i) => ({
+      ...project,
+      id: `p-${i + 1}`,
+      updatedAt: `2026-12-0${i + 1}T10:00:00.000Z`,
+    }));
+    const convs: Conversation[] = [
+      {
+        id: 'c-1',
+        type: 'project',
+        projectId: 'p-1',
+        lastMessageAt: '2026-12-01T10:00:00.000Z',
+        participants: [],
+        unreadCount: 2,
+      },
+    ];
+    const usage = {
+      'project:p-2': { count: 10, lastOpenedAt: Date.parse('2026-12-09T12:00:00.000Z') },
+    };
+
+    const pickedProjects = pickQuickAccessProjects(projectsList, convs, usage, 4);
+    expect(pickedProjects.map((p) => p.id)).toEqual(['p-1', 'p-2', 'p-6', 'p-5']);
+
+    const staffList = Array.from({ length: 6 }, (_, i) => ({
+      ...lead,
+      id: `u-${i + 1}`,
+      fullName: `Nhân sự ${i + 1}`,
+    }));
+    const dmUsage = {
+      'dm:u-4': { count: 5, lastOpenedAt: Date.parse('2026-12-09T09:00:00.000Z') },
+      'dm:u-2': { count: 1, lastOpenedAt: Date.parse('2026-12-08T09:00:00.000Z') },
+    };
+    const pickedStaff = pickQuickAccessColleagues(staffList, [], boss.id, dmUsage, 3);
+    expect(pickedStaff.map((u) => u.id)).toEqual(['u-4', 'u-2', 'u-1']);
   });
 });

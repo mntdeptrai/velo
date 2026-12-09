@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { api } from '../api/client';
 import { connectSocket } from '../api/socket';
 import { notifyDesktop } from '../lib/desktop';
+import { recordQuickAccess } from '../lib/workspace';
 import type {
   AnalyticsOverview,
   Conversation,
@@ -62,6 +63,7 @@ interface WorkspaceState {
   openDirectChat: (targetUserId: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
   markNotificationRead: (notificationId: string) => Promise<void>;
+  openNotification: (item: NotificationItem) => void;
   bindRealtime: (currentUserId: string) => () => void;
 }
 
@@ -97,6 +99,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   setActiveNav: (nav) => set({ activeNav: nav }),
   selectProject: (projectId) => {
+    if (projectId) {
+      recordQuickAccess('project', projectId);
+    }
     set({ selectedProjectId: projectId, activeNav: 'projects', selectedTaskId: null });
     if (projectId) {
       void get().loadProjectDetail(projectId);
@@ -262,6 +267,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   openDirectChat: async (targetUserId) => {
+    recordQuickAccess('dm', targetUserId);
     const conv = await api.openDirectConversation(targetUserId);
     set((state) => ({
       conversations: state.conversations.some((c) => c.id === conv.id)
@@ -287,6 +293,37 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set((state) => ({
       notifications: state.notifications.map((n) => ({ ...n, isRead: true })),
     }));
+  },
+
+  openNotification: (item) => {
+    const state = get();
+    if (!item.isRead) void state.markNotificationRead(item.id);
+    if (item.referenceId === 'dashboard') {
+      state.setActiveNav('dashboard');
+    } else if (item.referenceId === 'my-tasks') {
+      state.setActiveNav('my-tasks');
+    } else if (item.referenceType === 'project') {
+      state.selectProject(item.referenceId);
+    } else if (item.referenceType === 'message') {
+      state.selectConversation(item.referenceId);
+    } else if (item.referenceType === 'task') {
+      if (state.myTasks.some((t) => t.id === item.referenceId)) {
+        state.setActiveNav('my-tasks');
+        state.selectTask(item.referenceId);
+      } else {
+        const matchedEntry = Object.entries(state.projectTasks).find(([, tasks]) =>
+          tasks.some((t) => t.id === item.referenceId),
+        );
+        if (matchedEntry) {
+          state.selectProject(matchedEntry[0]);
+          state.selectTask(item.referenceId);
+        } else {
+          state.setActiveNav('my-tasks');
+          void state.loadMyTasks().then(() => get().selectTask(item.referenceId));
+        }
+      }
+    }
+    state.setNotificationsOpen(false);
   },
 
   bindRealtime: (currentUserId) => {

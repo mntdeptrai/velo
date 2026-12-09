@@ -1,55 +1,17 @@
 import { CheckCheck, X } from 'lucide-react';
 import { useWorkspaceStore } from '../stores/workspace.store';
 import { formatDateTime } from '../lib/workspace';
-import type { NotificationItem } from '../types/domain';
 
 export function NotificationsDrawer() {
   const {
     notificationsOpen,
     setNotificationsOpen,
     notifications,
-    myTasks,
-    projectTasks,
-    markNotificationRead,
     markAllNotificationsRead,
-    selectProject,
-    selectConversation,
-    selectTask,
-    setActiveNav,
-    loadMyTasks,
+    openNotification,
   } = useWorkspaceStore();
 
   if (!notificationsOpen) return null;
-
-  const handleNotificationClick = (item: NotificationItem) => {
-    if (!item.isRead) void markNotificationRead(item.id);
-    if (item.referenceId === 'dashboard') {
-      setActiveNav('dashboard');
-    } else if (item.referenceId === 'my-tasks') {
-      setActiveNav('my-tasks');
-    } else if (item.referenceType === 'project') {
-      selectProject(item.referenceId);
-    } else if (item.referenceType === 'message') {
-      selectConversation(item.referenceId);
-    } else if (item.referenceType === 'task') {
-      if (myTasks.some((t) => t.id === item.referenceId)) {
-        setActiveNav('my-tasks');
-        selectTask(item.referenceId);
-      } else {
-        const matchedEntry = Object.entries(projectTasks).find(([, tasks]) =>
-          tasks.some((t) => t.id === item.referenceId),
-        );
-        if (matchedEntry) {
-          selectProject(matchedEntry[0]);
-          selectTask(item.referenceId);
-        } else {
-          setActiveNav('my-tasks');
-          void loadMyTasks().then(() => selectTask(item.referenceId));
-        }
-      }
-    }
-    setNotificationsOpen(false);
-  };
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/40">
@@ -83,7 +45,7 @@ export function NotificationsDrawer() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => handleNotificationClick(item)}
+                onClick={() => openNotification(item)}
                 className={`block w-full px-5 py-3.5 text-left transition hover:bg-slate-50 ${
                   item.isRead ? 'bg-white' : 'bg-indigo-50/50'
                 }`}

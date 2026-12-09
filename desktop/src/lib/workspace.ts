@@ -167,3 +167,121 @@ export function sortColleaguesByActivity(
     return a.fullName.localeCompare(b.fullName, 'vi');
   });
 }
+
+export interface QuickAccessEntry {
+  count: number;
+  lastOpenedAt: number;
+}
+
+export type QuickAccessMap = Record<string, QuickAccessEntry>;
+
+const QUICK_ACCESS_STORAGE_KEY = 'velo_quick_access';
+
+export function getQuickAccessMap(): QuickAccessMap {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(QUICK_ACCESS_STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as QuickAccessMap;
+  } catch {
+    return {};
+  }
+}
+
+export function recordQuickAccess(kind: 'project' | 'dm', id: string): void {
+  if (typeof localStorage === 'undefined' || !id) return;
+  try {
+    const map = getQuickAccessMap();
+    const key = `${kind}:${id}`;
+    const prev = map[key];
+    map[key] = {
+      count: (prev?.count ?? 0) + 1,
+      lastOpenedAt: Date.now(),
+    };
+    localStorage.setItem(QUICK_ACCESS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+  }
+}
+
+export function pickQuickAccessProjects(
+  projects: Project[],
+  conversations: Conversation[],
+  usage: QuickAccessMap,
+  limit = 4,
+): Project[] {
+  const convInfoByProject = new Map<string, { ts: number; unread: number }>();
+  const convInfoById = new Map<string, { ts: number; unread: number }>();
+
+  for (const conv of conversations) {
+    if (conv.type !== 'project') continue;
+    const info = { ts: parseTimestamp(conv.lastMessageAt), unread: conv.unreadCount ?? 0 };
+    if (conv.projectId) convInfoByProject.set(conv.projectId, info);
+    convInfoById.set(conv.id, info);
+  }
+
+  return [...projects]
+    .sort((a, b) => {
+      const aInfo =
+        convInfoByProject.get(a.id) ??
+        (a.conversationId ? convInfoById.get(a.conversationId) : undefined);
+      const bInfo =
+        convInfoByProject.get(b.id) ??
+        (b.conversationId ? convInfoById.get(b.conversationId) : undefined);
+
+      const unreadDiff = (bInfo?.unread ?? 0) - (aInfo?.unread ?? 0);
+      if (unreadDiff !== 0) return unreadDiff;
+
+      const aUsage = usage[`project:${a.id}`];
+      const bUsage = usage[`project:${b.id}`];
+      const aRecency = Math.max(parseTimestamp(a.updatedAt), aInfo?.ts ?? 0, aUsage?.lastOpenedAt ?? 0);
+      const bRecency = Math.max(parseTimestamp(b.updatedAt), bInfo?.ts ?? 0, bUsage?.lastOpenedAt ?? 0);
+      if (bRecency !== aRecency) return bRecency - aRecency;
+
+      return (bUsage?.count ?? 0) - (aUsage?.count ?? 0);
+    })
+    .slice(0, limit);
+}
+
+export function pickQuickAccessColleagues(
+  colleagues: User[],
+  conversations: Conversation[],
+  currentUserId: string | null | undefined,
+  usage: QuickAccessMap,
+  limit = 4,
+): User[] {
+  const dmInfoByUser = new Map<string, { ts: number; unread: number }>();
+
+  for (const conv of conversations) {
+    if (conv.type !== 'direct') continue;
+    const ts = parseTimestamp(conv.lastMessageAt);
+    const unread = conv.unreadCount ?? 0;
+    for (const participant of conv.participants) {
+      if (participant.userId === currentUserId) continue;
+      const prev = dmInfoByUser.get(participant.userId);
+      dmInfoByUser.set(participant.userId, {
+        ts: Math.max(prev?.ts ?? 0, ts),
+        unread: Math.max(prev?.unread ?? 0, unread),
+      });
+    }
+  }
+
+  return [...colleagues]
+    .sort((a, b) => {
+      const aInfo = dmInfoByUser.get(a.id);
+      const bInfo = dmInfoByUser.get(b.id);
+      const unreadDiff = (bInfo?.unread ?? 0) - (aInfo?.unread ?? 0);
+      if (unreadDiff !== 0) return unreadDiff;
+
+      const aUsage = usage[`dm:${a.id}`];
+      const bUsage = usage[`dm:${b.id}`];
+      const aRecency = Math.max(aInfo?.ts ?? 0, aUsage?.lastOpenedAt ?? 0);
+      const bRecency = Math.max(bInfo?.ts ?? 0, bUsage?.lastOpenedAt ?? 0);
+      if (bRecency !== aRecency) return bRecency - aRecency;
+
+      const countDiff = (bUsage?.count ?? 0) - (aUsage?.count ?? 0);
+      if (countDiff !== 0) return countDiff;
+
+      return a.fullName.localeCompare(b.fullName, 'vi');
+    })
+    .slice(0, limit);
+}
