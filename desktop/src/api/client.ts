@@ -175,7 +175,7 @@ export const api = {
   listProjects: () => request<Project[]>('/projects'),
 
   createProject: (payload: {
-    code: string;
+    code?: string;
     name: string;
     clientName: string;
     description?: string;

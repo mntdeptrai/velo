@@ -13,7 +13,7 @@ const stageEnum = z.enum([
 ]);
 
 const createProjectSchema = z.object({
-  code: z.string().trim().min(2).max(32),
+  code: z.string().trim().max(32).optional(),
   name: z.string().trim().min(1).max(200),
   clientName: z.string().trim().min(1).max(200),
   description: z.string().max(4000).optional(),

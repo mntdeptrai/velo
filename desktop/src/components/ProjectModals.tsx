@@ -10,7 +10,12 @@ import type {
   TaskAssigneeRole,
   TaskPriority,
 } from '../types/domain';
-import { formatDateTime, PROJECT_STAGES, TASK_PRIORITIES } from '../lib/workspace';
+import {
+  formatDateTime,
+  PROJECT_STAGES,
+  suggestNextProjectCode,
+  TASK_PRIORITIES,
+} from '../lib/workspace';
 
 interface CreateProjectModalProps {
   project?: Project | null;
@@ -35,8 +40,8 @@ function fromLocalDateInputValue(dateStr: string): string | null {
 }
 
 export function ProjectFormModal({ project, onClose }: CreateProjectModalProps) {
-  const { refreshProjects, selectProject } = useWorkspaceStore();
-  const [code, setCode] = useState(project?.code ?? '');
+  const { projects, refreshProjects, selectProject } = useWorkspaceStore();
+  const [code, setCode] = useState(project?.code ?? suggestNextProjectCode(projects));
   const [name, setName] = useState(project?.name ?? '');
   const [clientName, setClientName] = useState(project?.clientName ?? '');
   const [description, setDescription] = useState(project?.description ?? '');
@@ -59,8 +64,9 @@ export function ProjectFormModal({ project, onClose }: CreateProjectModalProps) 
         });
         await refreshProjects();
       } else {
+        const finalCode = (code.trim() || suggestNextProjectCode(projects)).toUpperCase();
         const created = await api.createProject({
-          code: code.trim().toUpperCase(),
+          code: finalCode,
           name: name.trim(),
           clientName: clientName.trim(),
           description: description.trim() || undefined,
@@ -97,10 +103,9 @@ export function ProjectFormModal({ project, onClose }: CreateProjectModalProps) 
           {!project && (
             <div>
               <label className="mb-1 block text-xs font-semibold text-stone-600">
-                Mã dự án (VD: PRJ-01)
+                Mã dự án (tự sinh)
               </label>
               <input
-                required
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm uppercase outline-none focus:border-stone-900"

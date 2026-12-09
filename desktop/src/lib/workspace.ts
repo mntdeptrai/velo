@@ -285,3 +285,17 @@ export function pickQuickAccessColleagues(
     })
     .slice(0, limit);
 }
+
+export function suggestNextProjectCode(projects: Pick<Project, 'code'>[]): string {
+  let maxNumber = 0;
+  for (const project of projects) {
+    const match = /^PRJ-(\d+)$/i.exec(project.code.trim());
+    if (match) {
+      const num = Number(match[1]);
+      if (!Number.isNaN(num) && num > maxNumber) {
+        maxNumber = num;
+      }
+    }
+  }
+  return `PRJ-${String(maxNumber + 1).padStart(2, '0')}`;
+}

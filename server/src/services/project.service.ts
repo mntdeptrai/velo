@@ -72,14 +72,26 @@ export class ProjectService {
   async createProject(
     creator: AuthUser,
     input: {
-      code: string;
+      code?: string;
       name: string;
       clientName: string;
       description?: string;
       deadline?: string | null;
     },
   ) {
-    const code = input.code.trim().toUpperCase();
+    let code = input.code?.trim().toUpperCase() || '';
+    if (!code) {
+      const allCodes = await prisma.project.findMany({ select: { code: true } });
+      let maxNum = 0;
+      for (const row of allCodes) {
+        const match = /^PRJ-(\d+)$/i.exec(row.code.trim());
+        if (match) {
+          const num = Number(match[1]);
+          if (!Number.isNaN(num) && num > maxNum) maxNum = num;
+        }
+      }
+      code = `PRJ-${String(maxNum + 1).padStart(2, '0')}`;
+    }
     const existing = await prisma.project.findUnique({ where: { code }, select: { id: true } });
     if (existing) throw new HttpError(409, 'Mã dự án đã tồn tại');
 
