@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { MessageType, ProjectStage, TaskPriority } from '@prisma/client';
+import { Prisma, type MessageType, type ProjectStage, type TaskPriority } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { env } from '../config/env.js';
 import { HttpError, type AuthUser } from '../middleware/auth.js';
@@ -47,7 +47,7 @@ export class ChatService {
     return conversation;
   }
 
-  listConversations(user: AuthUser) {
+  async listConversations(user: AuthUser) {
     const where =
       user.systemRole === 'boss'
         ? {
@@ -58,7 +58,7 @@ export class ChatService {
           }
         : { participants: { some: { userId: user.id } } };
 
-    return prisma.conversation.findMany({
+    const conversations = await prisma.conversation.findMany({
       where,
       include: {
         participants: {
@@ -72,6 +72,32 @@ export class ChatService {
       orderBy: [{ lastMessageAt: 'desc' }, { createdAt: 'desc' }],
       take: 200,
     });
+
+    if (conversations.length === 0) return [];
+
+    const conversationIds = conversations.map((c) => c.id);
+    const unreadRows = await prisma.$queryRaw<{ conversationId: string; unreadCount: number }[]>`
+      SELECT m.conversation_id AS "conversationId", COUNT(*)::int AS "unreadCount"
+      FROM messages m
+      LEFT JOIN conversation_participants cp
+        ON cp.conversation_id = m.conversation_id AND cp.user_id = ${user.id}
+      LEFT JOIN messages rm
+        ON rm.id = cp.last_read_message_id
+      WHERE m.conversation_id IN (${Prisma.join(conversationIds)})
+        AND m.sender_id <> ${user.id}
+        AND (
+          rm.id IS NULL
+          OR m.created_at > rm.created_at
+          OR (m.created_at = rm.created_at AND m.id <> rm.id)
+        )
+      GROUP BY m.conversation_id
+    `;
+    const unreadMap = new Map(unreadRows.map((r) => [r.conversationId, Number(r.unreadCount)]));
+
+    return conversations.map((c) => ({
+      ...c,
+      unreadCount: unreadMap.get(c.id) ?? 0,
+    }));
   }
 
   async openDirectConversation(user: AuthUser, targetUserId: string) {
@@ -284,9 +310,10 @@ export class ChatService {
 
   async markRead(user: AuthUser, conversationId: string, lastReadMessageId: string) {
     await this.assertConversationAccess(user, conversationId);
-    await prisma.conversationParticipant.updateMany({
-      where: { conversationId, userId: user.id },
-      data: { lastReadMessageId },
+    await prisma.conversationParticipant.upsert({
+      where: { conversationId_userId: { conversationId, userId: user.id } },
+      update: { lastReadMessageId },
+      create: { conversationId, userId: user.id, lastReadMessageId },
     });
     emitToRoom(`conversation:${conversationId}`, 'messages_read', {
       conversationId,

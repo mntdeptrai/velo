@@ -58,6 +58,7 @@ interface WorkspaceState {
   loadMessages: (conversationId: string) => Promise<void>;
   loadOlderMessages: (conversationId: string) => Promise<void>;
   upsertMessage: (message: Message) => void;
+  markConversationReadLocal: (conversationId: string) => void;
   openDirectChat: (targetUserId: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
   markNotificationRead: (notificationId: string) => Promise<void>;
@@ -243,6 +244,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     });
   },
 
+  markConversationReadLocal: (conversationId) => {
+    set((state) => ({
+      conversations: state.conversations.map((c) =>
+        c.id === conversationId ? { ...c, unreadCount: 0 } : c,
+      ),
+    }));
+  },
+
   openDirectChat: async (targetUserId) => {
     const conv = await api.openDirectConversation(targetUserId);
     set((state) => ({
@@ -295,6 +304,28 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
       if (document.hidden || (!viewingDm && !viewingProjectChat)) {
         void notifyDesktop(`Tin nhắn từ ${message.sender.fullName}`, message.content);
+      }
+
+      if (!viewingDm && !viewingProjectChat) {
+        const exists = state.conversations.some((c) => c.id === message.conversationId);
+        if (exists) {
+          set((prev) => ({
+            conversations: prev.conversations.map((c) =>
+              c.id === message.conversationId
+                ? {
+                    ...c,
+                    unreadCount: (c.unreadCount ?? 0) + 1,
+                    lastMessageAt: message.createdAt,
+                  }
+                : c,
+            ),
+          }));
+        } else {
+          void api
+            .listConversations()
+            .then((conversations) => set({ conversations }))
+            .catch(() => {});
+        }
       }
     };
 

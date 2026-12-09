@@ -83,6 +83,7 @@ export function ProjectChatPane({
     typingByConversation,
     loadOlderMessages,
     upsertMessage,
+    markConversationReadLocal,
   } = useWorkspaceStore();
 
   const [text, setText] = useState('');
@@ -157,10 +158,11 @@ export function ProjectChatPane({
 
   useEffect(() => {
     if (!conversationId || !lastMessageId) return;
+    markConversationReadLocal(conversationId);
     if (lastMarkedReadRef.current === `${conversationId}:${lastMessageId}`) return;
     lastMarkedReadRef.current = `${conversationId}:${lastMessageId}`;
     void api.markConversationRead(conversationId, lastMessageId).catch(() => {});
-  }, [conversationId, lastMessageId]);
+  }, [conversationId, lastMessageId, markConversationReadLocal]);
 
   useEffect(() => {
     setChatError(null);

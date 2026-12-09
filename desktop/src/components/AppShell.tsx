@@ -51,6 +51,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
     selectProject,
     users,
     onlineUserIds,
+    conversations,
     openDirectChat,
     notifications,
     setNotificationsOpen,
@@ -62,6 +63,29 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const bossUser = isBoss(user);
+
+  const projectUnreadById = new Map<string, number>();
+  const dmUnreadByUserId = new Map<string, number>();
+  let totalProjectUnread = 0;
+  let totalDmUnread = 0;
+
+  for (const conv of conversations) {
+    const count = conv.unreadCount ?? 0;
+    if (count <= 0) continue;
+    if (conv.type === 'project' && conv.projectId) {
+      projectUnreadById.set(conv.projectId, count);
+      totalProjectUnread += count;
+    } else if (conv.type === 'direct') {
+      totalDmUnread += count;
+      for (const participant of conv.participants) {
+        if (participant.userId !== user?.id) {
+          dmUnreadByUserId.set(participant.userId, count);
+        }
+      }
+    }
+  }
+
+  const formatBadgeCount = (count: number) => (count > 99 ? '99+' : String(count));
 
   const navItems: { id: ActiveNav; label: string; icon: typeof FolderKanban; hidden?: boolean }[] =
     [
@@ -138,6 +162,12 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
             .map((item) => {
               const Icon = item.icon;
               const active = activeNav === item.id;
+              const navUnread =
+                item.id === 'projects'
+                  ? totalProjectUnread
+                  : item.id === 'dm'
+                    ? totalDmUnread
+                    : 0;
               return (
                 <button
                   key={item.id}
@@ -152,7 +182,12 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
                   <Icon
                     className={`h-4 w-4 shrink-0 ${active ? 'text-indigo-600' : 'text-slate-400'}`}
                   />
-                  <span>{item.label}</span>
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {navUnread > 0 && (
+                    <span className="min-w-[18px] rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-white tabular-nums">
+                      {formatBadgeCount(navUnread)}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -188,6 +223,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
                 project.currentStage === 'completed',
               );
               const role = getProjectRole(user, project);
+              const projectUnread = projectUnreadById.get(project.id) ?? 0;
               return (
                 <button
                   key={project.id}
@@ -208,6 +244,15 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
                     </span>
                     {project.name}
                   </span>
+                  {projectUnread > 0 && (
+                    <span
+                      className={`min-w-[18px] rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none tabular-nums ${
+                        selected ? 'bg-white text-indigo-700' : 'bg-rose-500 text-white'
+                      }`}
+                    >
+                      {formatBadgeCount(projectUnread)}
+                    </span>
+                  )}
                   {role === 'lead' && !bossUser && (
                     <span
                       className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
@@ -233,6 +278,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
           <div className="space-y-0.5">
             {colleagues.map((person) => {
               const online = onlineUserIds.includes(person.id);
+              const dmUnread = dmUnreadByUserId.get(person.id) ?? 0;
               return (
                 <button
                   key={person.id}
@@ -249,6 +295,11 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
                     />
                   </div>
                   <span className="min-w-0 flex-1 truncate">{person.fullName}</span>
+                  {dmUnread > 0 && (
+                    <span className="min-w-[18px] rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-white tabular-nums">
+                      {formatBadgeCount(dmUnread)}
+                    </span>
+                  )}
                   {person.systemRole === 'boss' && (
                     <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
                       Boss
