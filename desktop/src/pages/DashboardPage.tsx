@@ -11,7 +11,13 @@ import {
 import { useAuthStore } from '../stores/auth.store';
 import { useWorkspaceStore } from '../stores/workspace.store';
 import { isBoss } from '../lib/permissions';
-import { formatShortDate, getDeadlineHealth, getInitials, PROJECT_STAGES } from '../lib/workspace';
+import {
+  formatShortDate,
+  getDeadlineHealth,
+  getInitials,
+  PROJECT_STAGES,
+  sortProjectsByActivity,
+} from '../lib/workspace';
 
 interface DashboardPageProps {
   onOpenCreateProject: () => void;
@@ -21,7 +27,7 @@ type MemberFilter = 'all' | 'overdue' | 'incomplete';
 
 export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
   const { user } = useAuthStore();
-  const { projects, analytics, refreshAnalytics, selectProject } = useWorkspaceStore();
+  const { projects, conversations, analytics, refreshAnalytics, selectProject } = useWorkspaceStore();
   const [memberFilter, setMemberFilter] = useState<MemberFilter>('all');
   const [memberSearch, setMemberSearch] = useState('');
 
@@ -361,7 +367,7 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {projects.map((project) => {
+            {sortProjectsByActivity(projects, conversations).map((project) => {
               const health = getDeadlineHealth(
                 project.deadline,
                 project.currentStage === 'completed',

@@ -17,7 +17,12 @@ import {
 import { useAuthStore } from '../stores/auth.store';
 import { useWorkspaceStore, type ActiveNav } from '../stores/workspace.store';
 import { canCreateProject, getProjectRole, isBoss } from '../lib/permissions';
-import { getDeadlineHealth, getInitials } from '../lib/workspace';
+import {
+  getDeadlineHealth,
+  getInitials,
+  sortColleaguesByActivity,
+  sortProjectsByActivity,
+} from '../lib/workspace';
 import { ChangePasswordModal } from './ChangePasswordModal';
 
 interface AppShellProps {
@@ -100,7 +105,12 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
       { id: 'staff', label: 'Nhân sự', icon: Users, hidden: !bossUser },
     ];
 
-  const colleagues = users.filter((u) => u.id !== user?.id && u.isActive);
+  const colleagues = sortColleaguesByActivity(
+    users.filter((u) => u.id !== user?.id && u.isActive),
+    conversations,
+    user?.id,
+  );
+  const sortedProjects = sortProjectsByActivity(projects, conversations);
 
   const handleNavClick = (id: ActiveNav) => {
     setActiveNav(id);
@@ -216,7 +226,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
           <div className="px-2 py-2 text-[13px] text-slate-400">Chưa có dự án nào.</div>
         ) : (
           <div className="space-y-0.5">
-            {projects.map((project) => {
+            {sortedProjects.map((project) => {
               const selected = activeNav === 'projects' && selectedProjectId === project.id;
               const health = getDeadlineHealth(
                 project.deadline,

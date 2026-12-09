@@ -6,8 +6,13 @@ import {
   canPinOrConvertMessage,
   canUpdateTaskProgress,
 } from './permissions';
-import { getDeadlineHealth, groupMyTasks } from './workspace';
-import type { Project, Task, User } from '../types/domain';
+import {
+  getDeadlineHealth,
+  groupMyTasks,
+  sortColleaguesByActivity,
+  sortProjectsByActivity,
+} from './workspace';
+import type { Conversation, Project, Task, User } from '../types/domain';
 
 const boss: User = {
   id: 'u-boss',
@@ -156,5 +161,66 @@ describe('workspace helpers', () => {
     expect(grouped.today.map((t) => t.id)).toEqual(['today']);
     expect(grouped.upcoming.map((t) => t.id)).toEqual(['upcoming']);
     expect(grouped.noDeadline.map((t) => t.id)).toEqual(['none']);
+  });
+
+  it('sorts projects by latest activity across project update and chat messages', () => {
+    const p1: Project = { ...project, id: 'p-1', updatedAt: '2026-12-08T10:00:00.000Z' };
+    const p2: Project = { ...project, id: 'p-2', updatedAt: '2026-12-05T10:00:00.000Z' };
+    const p3: Project = { ...project, id: 'p-3', updatedAt: '2026-12-09T08:00:00.000Z' };
+    const convs: Conversation[] = [
+      {
+        id: 'c-2',
+        type: 'project',
+        projectId: 'p-2',
+        lastMessageAt: '2026-12-09T11:00:00.000Z',
+        participants: [],
+      },
+    ];
+    expect(sortProjectsByActivity([p1, p2, p3], convs).map((p) => p.id)).toEqual(['p-2', 'p-3', 'p-1']);
+  });
+
+  it('sorts colleagues by latest direct message activity and falls back to name', () => {
+    const u1: User = { ...lead, id: 'u-1', fullName: 'Bình' };
+    const u2: User = { ...lead, id: 'u-2', fullName: 'An' };
+    const u3: User = { ...lead, id: 'u-3', fullName: 'Cường' };
+    const convs: Conversation[] = [
+      {
+        id: 'dm-1',
+        type: 'direct',
+        projectId: null,
+        lastMessageAt: '2026-12-09T10:00:00.000Z',
+        participants: [
+          {
+            userId: boss.id,
+            lastReadMessageId: null,
+            isMuted: false,
+            user: {
+              id: boss.id,
+              fullName: boss.fullName,
+              email: boss.email,
+              avatarUrl: null,
+              systemRole: 'boss',
+            },
+          },
+          {
+            userId: u3.id,
+            lastReadMessageId: null,
+            isMuted: false,
+            user: {
+              id: u3.id,
+              fullName: u3.fullName,
+              email: u3.email,
+              avatarUrl: null,
+              systemRole: 'staff',
+            },
+          },
+        ],
+      },
+    ];
+    expect(sortColleaguesByActivity([u1, u2, u3], convs, boss.id).map((u) => u.id)).toEqual([
+      'u-3',
+      'u-2',
+      'u-1',
+    ]);
   });
 });

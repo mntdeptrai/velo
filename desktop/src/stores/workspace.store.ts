@@ -233,6 +233,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set((state) => {
       const list = state.messagesByConversation[message.conversationId] ?? [];
       const exists = list.some((m) => m.id === message.id);
+      const nextMsgTs = Date.parse(message.createdAt);
       return {
         messagesByConversation: {
           ...state.messagesByConversation,
@@ -240,6 +241,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
             ? list.map((m) => (m.id === message.id ? message : m))
             : [...list, message],
         },
+        conversations: state.conversations.map((c) => {
+          if (c.id !== message.conversationId) return c;
+          const prevTs = c.lastMessageAt ? Date.parse(c.lastMessageAt) : 0;
+          if (!Number.isNaN(nextMsgTs) && nextMsgTs > prevTs) {
+            return { ...c, lastMessageAt: message.createdAt };
+          }
+          return c;
+        }),
       };
     });
   },
@@ -369,6 +378,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
                 ...p,
                 currentStage: payload.currentStage,
                 progressPercent: payload.progressPercent ?? p.progressPercent,
+                updatedAt: new Date().toISOString(),
               }
             : p,
         ),

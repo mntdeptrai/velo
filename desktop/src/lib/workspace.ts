@@ -1,4 +1,4 @@
-import type { ProjectStage, Task, TaskPriority, TaskStatus } from '../types/domain';
+import type { Conversation, Project, ProjectStage, Task, TaskPriority, TaskStatus, User } from '../types/domain';
 
 export const PROJECT_STAGES: { key: ProjectStage; label: string; short: string }[] = [
   { key: 'survey', label: 'Khảo sát', short: 'Khảo sát' },
@@ -104,4 +104,66 @@ export function getInitials(name: string): string {
   if (parts.length === 0) return '?';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function parseTimestamp(iso: string | null | undefined): number {
+  if (!iso) return 0;
+  const ts = Date.parse(iso);
+  return Number.isNaN(ts) ? 0 : ts;
+}
+
+export function sortProjectsByActivity(
+  projects: Project[],
+  conversations: Conversation[],
+): Project[] {
+  const convTsByProject = new Map<string, number>();
+  const convTsById = new Map<string, number>();
+
+  for (const conv of conversations) {
+    if (conv.type !== 'project') continue;
+    const ts = parseTimestamp(conv.lastMessageAt);
+    if (ts <= 0) continue;
+    if (conv.projectId) {
+      convTsByProject.set(conv.projectId, Math.max(convTsByProject.get(conv.projectId) ?? 0, ts));
+    }
+    convTsById.set(conv.id, Math.max(convTsById.get(conv.id) ?? 0, ts));
+  }
+
+  return [...projects].sort((a, b) => {
+    const aConvTs = Math.max(
+      convTsByProject.get(a.id) ?? 0,
+      a.conversationId ? (convTsById.get(a.conversationId) ?? 0) : 0,
+    );
+    const bConvTs = Math.max(
+      convTsByProject.get(b.id) ?? 0,
+      b.conversationId ? (convTsById.get(b.conversationId) ?? 0) : 0,
+    );
+    const aScore = Math.max(parseTimestamp(a.updatedAt), aConvTs);
+    const bScore = Math.max(parseTimestamp(b.updatedAt), bConvTs);
+    return bScore - aScore;
+  });
+}
+
+export function sortColleaguesByActivity(
+  colleagues: User[],
+  conversations: Conversation[],
+  currentUserId?: string | null,
+): User[] {
+  const dmTsByUser = new Map<string, number>();
+
+  for (const conv of conversations) {
+    if (conv.type !== 'direct') continue;
+    const ts = parseTimestamp(conv.lastMessageAt);
+    if (ts <= 0) continue;
+    for (const participant of conv.participants) {
+      if (participant.userId === currentUserId) continue;
+      dmTsByUser.set(participant.userId, Math.max(dmTsByUser.get(participant.userId) ?? 0, ts));
+    }
+  }
+
+  return [...colleagues].sort((a, b) => {
+    const diff = (dmTsByUser.get(b.id) ?? 0) - (dmTsByUser.get(a.id) ?? 0);
+    if (diff !== 0) return diff;
+    return a.fullName.localeCompare(b.fullName, 'vi');
+  });
 }
