@@ -73,6 +73,12 @@ export const api = {
 
   me: () => request<User>('/auth/me'),
 
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<void>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
   listUsers: () => request<User[]>('/users'),
 
   createUser: (payload: {
@@ -94,6 +100,15 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+
+  resetUserPassword: (userId: string, newPassword: string) =>
+    request<User>(`/users/${userId}/password`, {
+      method: 'PATCH',
+      body: JSON.stringify({ newPassword }),
+    }),
+
+  deleteUser: (userId: string) =>
+    request<void>(`/users/${userId}`, { method: 'DELETE' }),
 
   listProjects: () => request<Project[]>('/projects'),
 

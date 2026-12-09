@@ -50,10 +50,13 @@ export function createApiRouter(): Router {
 
   router.post('/auth/login', loginLimiter, authController.login);
   router.get('/auth/me', requireAuth, authController.me);
+  router.post('/auth/change-password', requireAuth, authController.changePassword);
 
   router.get('/users', requireAuth, userController.list);
   router.post('/users', requireAuth, requireBoss, userController.create);
   router.patch('/users/:id', requireAuth, requireBoss, userController.update);
+  router.patch('/users/:id/password', requireAuth, requireBoss, userController.resetPassword);
+  router.delete('/users/:id', requireAuth, requireBoss, userController.remove);
 
   router.get('/projects', requireAuth, projectController.list);
   router.post('/projects', requireAuth, requireBoss, projectController.create);

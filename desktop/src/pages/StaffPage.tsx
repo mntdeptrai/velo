@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { Plus, Shield, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, Plus, Shield, Trash2, UserCheck, UserX } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuthStore } from '../stores/auth.store';
 import { useWorkspaceStore } from '../stores/workspace.store';
-import type { SystemRole } from '../types/domain';
+import type { SystemRole, User } from '../types/domain';
 import { formatShortDate } from '../lib/workspace';
 
 export function StaffPage() {
@@ -17,6 +17,10 @@ export function StaffPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [resetTarget, setResetTarget] = useState<User | null>(null);
+  const [resetPasswordValue, setResetPasswordValue] = useState('');
+  const [resetSubmitting, setResetSubmitting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
@@ -49,6 +53,33 @@ export function StaffPage() {
       await refreshUsers();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Không thể cập nhật trạng thái nhân sự');
+    }
+  };
+
+  const handleResetPassword = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    setResetSubmitting(true);
+    setResetError(null);
+    try {
+      await api.resetUserPassword(resetTarget.id, resetPasswordValue);
+      setResetTarget(null);
+      setResetPasswordValue('');
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : 'Không thể đặt lại mật khẩu');
+    } finally {
+      setResetSubmitting(false);
+    }
+  };
+
+  const handleDeleteUser = async (target: User) => {
+    if (!window.confirm(`Xóa tài khoản ${target.fullName} (${target.email})?`)) return;
+    setActionError(null);
+    try {
+      await api.deleteUser(target.id);
+      await refreshUsers();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể xóa tài khoản');
     }
   };
 
@@ -126,32 +157,57 @@ export function StaffPage() {
                               : 'bg-rose-100 text-rose-700'
                           }`}
                         >
-                          {u.isActive ? 'Hoạt động' : 'Đã khóa'}
+                          {u.isActive ? 'Hoạt động' : 'Đã thu hồi'}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-slate-500 tabular-nums">
                         {formatShortDate(u.createdAt)}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          disabled={isSelf}
-                          title={isSelf ? 'Không thể tự khóa tài khoản đang đăng nhập' : undefined}
-                          onClick={() => void handleToggleActive(u.id, u.isActive)}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-[12px] font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          {u.isActive ? (
-                            <>
-                              <UserX className="h-3.5 w-3.5 text-rose-500" />
-                              Khóa
-                            </>
-                          ) : (
-                            <>
-                              <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
-                              Mở khóa
-                            </>
-                          )}
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetTarget(u);
+                              setResetPasswordValue('');
+                              setResetError(null);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-[12px] font-medium text-slate-700 hover:bg-slate-100"
+                          >
+                            <KeyRound className="h-3.5 w-3.5 text-indigo-600" />
+                            Đặt lại MK
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isSelf}
+                            title={isSelf ? 'Không thể thu hồi tài khoản đang đăng nhập' : undefined}
+                            onClick={() => void handleToggleActive(u.id, u.isActive)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-[12px] font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            {u.isActive ? (
+                              <>
+                                <UserX className="h-3.5 w-3.5 text-amber-600" />
+                                Thu hồi
+                              </>
+                            ) : (
+                              <>
+                                <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
+                                Khôi phục
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isSelf}
+                            title={isSelf ? 'Không thể tự xóa tài khoản của chính mình' : 'Xóa tài khoản'}
+                            onClick={() => void handleDeleteUser(u)}
+                            className="inline-flex items-center rounded-md border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -234,6 +290,52 @@ export function StaffPage() {
                   className="rounded-lg bg-indigo-600 px-4 py-2 text-[13px] font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
                 >
                   {submitting ? 'Đang tạo...' : 'Tạo tài khoản'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {resetTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
+          <div className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <h2 className="text-[18px] font-semibold text-slate-900">Đặt lại mật khẩu</h2>
+            <p className="mt-1 text-[13px] text-slate-500">
+              {resetTarget.fullName} ({resetTarget.email})
+            </p>
+            <form onSubmit={handleResetPassword} className="mt-4 space-y-3.5">
+              <div>
+                <label className="mb-1 block text-[12px] font-semibold text-slate-600">
+                  Mật khẩu mới (tối thiểu 6 ký tự)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={resetPasswordValue}
+                  onChange={(e) => setResetPasswordValue(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[14px] outline-none focus:border-indigo-600"
+                />
+              </div>
+              {resetError && (
+                <div className="rounded-lg bg-rose-50 px-3 py-2 text-[13px] text-rose-700">
+                  {resetError}
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setResetTarget(null)}
+                  className="rounded-lg border border-slate-200 px-3.5 py-2 text-[13px] font-medium text-slate-600 hover:bg-slate-100"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={resetSubmitting}
+                  className="rounded-lg bg-indigo-600 px-4 py-2 text-[13px] font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  {resetSubmitting ? 'Đang lưu...' : 'Xác nhận'}
                 </button>
               </div>
             </form>

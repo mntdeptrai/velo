@@ -3,6 +3,7 @@ import {
   Bell,
   CheckSquare,
   FolderKanban,
+  KeyRound,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -17,6 +18,7 @@ import { useAuthStore } from '../stores/auth.store';
 import { useWorkspaceStore, type ActiveNav } from '../stores/workspace.store';
 import { canCreateProject, getProjectRole, isBoss } from '../lib/permissions';
 import { getDeadlineHealth, getInitials } from '../lib/workspace';
+import { ChangePasswordModal } from './ChangePasswordModal';
 
 interface AppShellProps {
   children: ReactNode;
@@ -56,6 +58,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
   } = useWorkspaceStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const bossUser = isBoss(user);
@@ -293,6 +296,18 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
 
           <button
             type="button"
+            title="Đổi mật khẩu"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setChangePasswordOpen(true);
+            }}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900"
+          >
+            <KeyRound className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
             title="Đăng xuất"
             onClick={logout}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-600"
@@ -368,6 +383,10 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
       )}
 
       <main className="min-w-0 flex-1 overflow-hidden">{children}</main>
+
+      {changePasswordOpen && (
+        <ChangePasswordModal onClose={() => setChangePasswordOpen(false)} />
+      )}
     </div>
   );
 }

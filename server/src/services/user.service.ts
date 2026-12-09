@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import type { SystemRole } from '@prisma/client';
+import { Prisma, type SystemRole } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { HttpError } from '../middleware/auth.js';
 import { disconnectUserSockets } from '../socket/emitter.js';
@@ -58,5 +58,32 @@ export class UserService {
       disconnectUserSockets(userId);
     }
     return updated;
+  }
+
+  async resetPassword(userId: string, newPassword: string) {
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    return prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+      select: publicUserSelect,
+    });
+  }
+
+  async deleteUser(actorId: string, userId: string) {
+    if (actorId === userId) {
+      throw new HttpError(400, 'Không thể tự xóa tài khoản của chính mình');
+    }
+    disconnectUserSockets(userId);
+    try {
+      await prisma.user.delete({ where: { id: userId } });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003') {
+        throw new HttpError(
+          409,
+          'Tài khoản đã có dữ liệu dự án/tin nhắn, vui lòng dùng nút Thu hồi để giữ lịch sử',
+        );
+      }
+      throw err;
+    }
   }
 }

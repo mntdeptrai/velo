@@ -68,6 +68,11 @@ describe('HTTP boundary checks', () => {
 
     const analytics = await request(app).get('/api/analytics/overview');
     expect(analytics.status).toBe(401);
+
+    const changePwd = await request(app)
+      .post('/api/auth/change-password')
+      .send({ currentPassword: 'old', newPassword: 'newpassword' });
+    expect(changePwd.status).toBe(401);
   });
 });
 

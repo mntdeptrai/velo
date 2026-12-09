@@ -62,4 +62,28 @@ export class AuthService {
     if (!user) throw new HttpError(404, 'User not found');
     return user;
   }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, passwordHash: true, isActive: true },
+    });
+    if (!user || !user.isActive) {
+      throw new HttpError(404, 'Tài khoản không tồn tại');
+    }
+
+    const valid = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!valid) {
+      throw new HttpError(400, 'Mật khẩu hiện tại không đúng');
+    }
+    if (currentPassword === newPassword) {
+      throw new HttpError(400, 'Mật khẩu mới phải khác mật khẩu hiện tại');
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    });
+  }
 }

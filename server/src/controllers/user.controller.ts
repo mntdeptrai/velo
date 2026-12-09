@@ -16,6 +16,10 @@ const updateUserSchema = z.object({
   isActive: z.boolean().optional(),
 });
 
+const resetPasswordSchema = z.object({
+  newPassword: z.string().min(6).max(128),
+});
+
 export class UserController {
   constructor(private readonly userService: UserService) {}
 
@@ -39,5 +43,20 @@ export class UserController {
       payload,
     );
     res.json({ data: updated });
+  };
+
+  resetPassword = async (req: Request, res: Response): Promise<void> => {
+    const payload = resetPasswordSchema.parse(req.body);
+    const updated = await this.userService.resetPassword(
+      String(req.params.id),
+      payload.newPassword,
+    );
+    res.json({ data: updated });
+  };
+
+  remove = async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    await this.userService.deleteUser(authReq.user.id, String(req.params.id));
+    res.status(204).send();
   };
 }
