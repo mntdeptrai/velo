@@ -52,10 +52,19 @@ interface MentionCandidate {
   isAll: boolean;
 }
 
-function renderMessageContent(content: string, mine: boolean) {
-  const parts = content.split(/(@[a-zA-Z0-9._-]+)/g);
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function renderMessageContent(content: string, mine: boolean, mentionNames: string[]) {
+  const uniqueTargets = Array.from(
+    new Set(['All', ...mentionNames.map((n) => n.trim()).filter(Boolean)]),
+  ).sort((a, b) => b.length - a.length);
+  const namePattern = uniqueTargets.map(escapeRegExp).join('|');
+  const mentionRegex = new RegExp(`(@(?:${namePattern}))`, 'gi');
+  const parts = content.split(mentionRegex);
   return parts.map((part, index) => {
-    if (/^@[a-zA-Z0-9._-]+$/.test(part)) {
+    if (part.startsWith('@') && uniqueTargets.some((t) => `@${t.toLowerCase()}` === part.toLowerCase())) {
       return (
         <span
           key={index}
@@ -132,7 +141,7 @@ export function ProjectChatPane({
       if (p.userId === user?.id) continue;
       list.push({
         id: p.userId,
-        token: `@${p.user.email}`,
+        token: `@${p.user.fullName}`,
         label: p.user.fullName,
         sublabel: p.user.systemRole === 'boss' ? 'Boss' : 'Thành viên',
         isAll: false,
@@ -470,7 +479,11 @@ export function ProjectChatPane({
                             : 'border border-slate-200 bg-slate-50 text-slate-800'
                         }`}
                       >
-                        {renderMessageContent(msg.content, mine)}
+                        {renderMessageContent(
+                          msg.content,
+                          mine,
+                          activeConversation?.participants.map((p) => p.user.fullName) ?? [],
+                        )}
                         {msg.attachmentUrl && (() => {
                           const savedLocal = getSavedLocalFile(msg.id);
                           return (

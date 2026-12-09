@@ -216,25 +216,28 @@ export class ChatService {
 
     emitToRoom(`conversation:${conversationId}`, 'new_message', message);
 
-    const mentionMatches = Array.from(input.content.matchAll(/@([a-zA-Z0-9._-]+)/g)).map((m) =>
-      m[1].toLowerCase(),
-    );
-    if (mentionMatches.length > 0) {
+    if (input.content.includes('@')) {
       const participants = await prisma.conversationParticipant.findMany({
         where: { conversationId, userId: { not: user.id } },
         select: {
           userId: true,
-          user: { select: { email: true, isActive: true } },
+          user: { select: { email: true, fullName: true, isActive: true } },
         },
       });
-      const hasAll = conversation.type === 'project' && mentionMatches.includes('all');
+      const contentLower = input.content.toLowerCase();
+      const mentionMatches = Array.from(input.content.matchAll(/@([a-zA-Z0-9._-]+)/g)).map((m) =>
+        m[1].toLowerCase(),
+      );
+      const hasAll =
+        conversation.type === 'project' && /(?:^|\s)@all(?=\s|$|[.,!?:;])/i.test(input.content);
       const tokenSet = new Set(mentionMatches);
       const targetIds = participants
-        .filter(
-          (p) =>
-            p.user.isActive &&
-            (hasAll || tokenSet.has(p.user.email.toLowerCase())),
-        )
+        .filter((p) => {
+          if (!p.user.isActive) return false;
+          if (hasAll) return true;
+          const nameToken = `@${p.user.fullName.trim().toLowerCase()}`;
+          return contentLower.includes(nameToken) || tokenSet.has(p.user.email.toLowerCase());
+        })
         .map((p) => p.userId);
 
       if (targetIds.length > 0) {
