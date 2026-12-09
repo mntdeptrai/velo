@@ -10,6 +10,7 @@ import { TaskAttachmentService } from '../services/task-attachment.service.js';
 import { ChatService } from '../services/chat.service.js';
 import { NotificationService } from '../services/notification.service.js';
 import { AnalyticsService } from '../services/analytics.service.js';
+import { ReleaseService } from '../services/release.service.js';
 import { AuthController } from '../controllers/auth.controller.js';
 import { UserController } from '../controllers/user.controller.js';
 import { ProjectController } from '../controllers/project.controller.js';
@@ -20,6 +21,7 @@ import { ConversationController } from '../controllers/conversation.controller.j
 import { MessageController } from '../controllers/message.controller.js';
 import { NotificationController } from '../controllers/notification.controller.js';
 import { AnalyticsController } from '../controllers/analytics.controller.js';
+import { ReleaseController } from '../controllers/release.controller.js';
 
 export function createApiRouter(): Router {
   const router = Router();
@@ -32,6 +34,7 @@ export function createApiRouter(): Router {
   const chatService = new ChatService(projectService, taskService);
   const notificationService = new NotificationService();
   const analyticsService = new AnalyticsService();
+  const releaseService = new ReleaseService();
 
   const authController = new AuthController(authService);
   const userController = new UserController(userService);
@@ -43,6 +46,10 @@ export function createApiRouter(): Router {
   const messageController = new MessageController(chatService);
   const notificationController = new NotificationController(notificationService);
   const analyticsController = new AnalyticsController(analyticsService);
+  const releaseController = new ReleaseController(releaseService);
+
+  router.get('/releases/latest.json', releaseController.latest);
+  router.get('/releases/assets/:assetId', releaseController.downloadAsset);
 
   router.get('/analytics/overview', requireAuth, analyticsController.overview);
 

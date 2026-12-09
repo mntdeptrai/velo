@@ -43,19 +43,36 @@ jobs:
         working-directory: desktop
         run: npm ci
 
-      - name: Sync version from git tag
+      - name: Sync version and updater config
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           TAG_NAME: ${{ github.ref_name }}
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
         run: |
           node -e "
             const fs = require('fs');
             const v = process.env.TAG_NAME.replace(/^v/, '');
-            for (const p of ['desktop/package.json', 'desktop/src-tauri/tauri.conf.json']) {
-              const data = JSON.parse(fs.readFileSync(p, 'utf8'));
-              data.version = v;
-              fs.writeFileSync(p, JSON.stringify(data, null, 2) + '\n');
+            const pkg = JSON.parse(fs.readFileSync('desktop/package.json', 'utf8'));
+            pkg.version = v;
+            fs.writeFileSync('desktop/package.json', JSON.stringify(pkg, null, 2) + '\n');
+
+            const tauriConfPath = 'desktop/src-tauri/tauri.conf.json';
+            const tauriConf = JSON.parse(fs.readFileSync(tauriConfPath, 'utf8'));
+            tauriConf.version = v;
+            const pubkey = (process.env.TAURI_SIGNING_PUBLIC_KEY || '').trim();
+            const apiUrl = (process.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+            if (pubkey && apiUrl) {
+              tauriConf.bundle = tauriConf.bundle || {};
+              tauriConf.bundle.createUpdaterArtifacts = true;
+              tauriConf.plugins = tauriConf.plugins || {};
+              tauriConf.plugins.updater = {
+                pubkey,
+                endpoints: [apiUrl + '/releases/latest.json'],
+              };
             }
+            fs.writeFileSync(tauriConfPath, JSON.stringify(tauriConf, null, 2) + '\n');
+
             const cargoPath = 'desktop/src-tauri/Cargo.toml';
             const cargo = fs.readFileSync(cargoPath, 'utf8').replace(/^version = \".*\"/m, 'version = \"' + v + '\"');
             fs.writeFileSync(cargoPath, cargo);
@@ -66,11 +83,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VITE_API_URL: ${{ vars.VITE_API_URL }}
           VITE_SOCKET_URL: ${{ vars.VITE_SOCKET_URL }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: desktop
           tagName: v__VERSION__
           releaseName: 'Velo v__VERSION__'
           releaseBody: 'Cross-platform desktop builds for macOS, Windows, and Linux.'
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

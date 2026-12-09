@@ -17,4 +17,6 @@ export const env = {
     'http://localhost:1420,http://tauri.localhost,https://tauri.localhost,tauri://localhost',
   publicBaseUrl: process.env.PUBLIC_BASE_URL || 'http://localhost:4000',
   attachmentTtlDays: Number(process.env.ATTACHMENT_TTL_DAYS || 30),
+  githubReleaseRepo: process.env.GITHUB_RELEASE_REPO || 'mntdeptrai/velo',
+  githubReleaseToken: process.env.GITHUB_RELEASE_TOKEN || '',
 };

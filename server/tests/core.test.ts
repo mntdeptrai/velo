@@ -13,6 +13,7 @@ import {
   cleanupExpiredAttachments,
   isProjectStale,
 } from '../src/jobs/reminder.job.js';
+import { rewriteLatestManifest } from '../src/services/release.service.js';
 import { errorHandler } from '../src/middleware/error-handler.js';
 import { createRateLimiter } from '../src/middleware/rate-limit.js';
 import { createApp } from '../src/app.js';
@@ -87,6 +88,9 @@ describe('HTTP boundary checks', () => {
       .post('/api/auth/change-password')
       .send({ currentPassword: 'old', newPassword: 'newpassword' });
     expect(changePwd.status).toBe(401);
+
+    const latestRelease = await request(app).get('/api/releases/latest.json');
+    expect(latestRelease.status).toBe(204);
   });
 });
 
@@ -279,5 +283,26 @@ describe('createRateLimiter', () => {
     expect(nextCount).toBe(2);
     expect(res.statusCode).toBe(429);
     expect(res.body).toEqual({ error: 'Too many requests' });
+  });
+});
+
+describe('rewriteLatestManifest', () => {
+  it('rewrites platform download URLs to backend asset proxy URLs', () => {
+    const manifest = rewriteLatestManifest(
+      {
+        version: '0.1.3',
+        platforms: {
+          'windows-x86_64': {
+            signature: 'sig-win',
+            url: 'https://github.com/mntdeptrai/velo/releases/download/v0.1.3/Velo_0.1.3_x64-setup.nsis.zip',
+          },
+        },
+      },
+      [{ id: 998877, name: 'Velo_0.1.3_x64-setup.nsis.zip' }],
+      'https://api.velo.example.com/',
+    );
+    expect(manifest.platforms['windows-x86_64'].url).toBe(
+      'https://api.velo.example.com/api/releases/assets/998877',
+    );
   });
 });

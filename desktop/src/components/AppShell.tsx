@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Bell,
   CheckSquare,
@@ -23,6 +23,11 @@ import {
   sortColleaguesByActivity,
   sortProjectsByActivity,
 } from '../lib/workspace';
+import {
+  checkAndDownloadUpdate,
+  restartToApplyUpdate,
+  type UpdateState,
+} from '../lib/updater';
 import { ChangePasswordModal } from './ChangePasswordModal';
 
 interface AppShellProps {
@@ -65,6 +70,20 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [updateState, setUpdateState] = useState<UpdateState>({ status: 'idle', version: null });
+
+  useEffect(() => {
+    const initialTimer = window.setTimeout(() => {
+      void checkAndDownloadUpdate(setUpdateState);
+    }, 5_000);
+    const interval = window.setInterval(() => {
+      void checkAndDownloadUpdate(setUpdateState);
+    }, 30 * 60 * 1000);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(interval);
+    };
+  }, []);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const bossUser = isBoss(user);
@@ -138,13 +157,25 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
             <div className="text-[16px] font-semibold tracking-tight text-slate-900">Velo</div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:hidden"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {updateState.status === 'ready' && (
+              <button
+                type="button"
+                title={`Khởi động lại để cập nhật lên v${updateState.version ?? ''}`}
+                onClick={() => void restartToApplyUpdate()}
+                className="rounded-full bg-blue-600 px-3 py-1 text-[12px] font-medium text-white shadow-xs transition hover:bg-blue-700"
+              >
+                Restart to Update →
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:hidden"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <button
@@ -403,6 +434,16 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
         </div>
 
         <div className="flex items-center gap-1.5">
+          {updateState.status === 'ready' && (
+            <button
+              type="button"
+              title={`Khởi động lại để cập nhật lên v${updateState.version ?? ''}`}
+              onClick={() => void restartToApplyUpdate()}
+              className="rounded-full bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white shadow-xs transition hover:bg-blue-700"
+            >
+              Restart to Update →
+            </button>
+          )}
           <button
             type="button"
             title="Tìm nhanh (Ctrl/Cmd + K)"
