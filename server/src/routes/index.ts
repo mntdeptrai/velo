@@ -6,6 +6,7 @@ import { AuthService } from '../services/auth.service.js';
 import { UserService } from '../services/user.service.js';
 import { ProjectService } from '../services/project.service.js';
 import { TaskService } from '../services/task.service.js';
+import { TaskAttachmentService } from '../services/task-attachment.service.js';
 import { ChatService } from '../services/chat.service.js';
 import { NotificationService } from '../services/notification.service.js';
 import { AnalyticsService } from '../services/analytics.service.js';
@@ -14,6 +15,7 @@ import { UserController } from '../controllers/user.controller.js';
 import { ProjectController } from '../controllers/project.controller.js';
 import { ProjectMemberController } from '../controllers/project-member.controller.js';
 import { TaskController } from '../controllers/task.controller.js';
+import { TaskAttachmentController } from '../controllers/task-attachment.controller.js';
 import { ConversationController } from '../controllers/conversation.controller.js';
 import { MessageController } from '../controllers/message.controller.js';
 import { NotificationController } from '../controllers/notification.controller.js';
@@ -26,6 +28,7 @@ export function createApiRouter(): Router {
   const userService = new UserService();
   const projectService = new ProjectService();
   const taskService = new TaskService(projectService);
+  const taskAttachmentService = new TaskAttachmentService(projectService);
   const chatService = new ChatService(projectService, taskService);
   const notificationService = new NotificationService();
   const analyticsService = new AnalyticsService();
@@ -35,6 +38,7 @@ export function createApiRouter(): Router {
   const projectController = new ProjectController(projectService);
   const projectMemberController = new ProjectMemberController(projectService);
   const taskController = new TaskController(taskService);
+  const taskAttachmentController = new TaskAttachmentController(taskAttachmentService);
   const conversationController = new ConversationController(chatService);
   const messageController = new MessageController(chatService);
   const notificationController = new NotificationController(notificationService);
@@ -85,6 +89,14 @@ export function createApiRouter(): Router {
   router.get('/tasks/my-tasks', requireAuth, taskController.listMine);
   router.patch('/tasks/:id', requireAuth, taskController.update);
   router.delete('/tasks/:id', requireAuth, taskController.remove);
+  router.get('/tasks/:id/attachments', requireAuth, taskAttachmentController.list);
+  router.post(
+    '/tasks/:id/attachments',
+    requireAuth,
+    uploadSingle,
+    taskAttachmentController.upload,
+  );
+  router.delete('/tasks/:id/attachments/:attachmentId', requireAuth, taskAttachmentController.remove);
 
   router.get('/conversations', requireAuth, conversationController.list);
   router.post('/conversations/direct', requireAuth, conversationController.openDirect);

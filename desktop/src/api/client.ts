@@ -10,6 +10,7 @@ import type {
   SystemRole,
   Task,
   TaskAssigneeRole,
+  TaskAttachment,
   TaskPriority,
   TaskStatus,
   User,
@@ -206,6 +207,21 @@ export const api = {
     }),
 
   deleteTask: (taskId: string) => request<void>(`/tasks/${taskId}`, { method: 'DELETE' }),
+
+  listTaskAttachments: (taskId: string) =>
+    request<TaskAttachment[]>(`/tasks/${taskId}/attachments`),
+
+  uploadTaskAttachment: (taskId: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<TaskAttachment>(`/tasks/${taskId}/attachments`, {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  deleteTaskAttachment: (taskId: string, attachmentId: string) =>
+    request<void>(`/tasks/${taskId}/attachments/${attachmentId}`, { method: 'DELETE' }),
 
   listConversations: () => request<Conversation[]>('/conversations'),
 

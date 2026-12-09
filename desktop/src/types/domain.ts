@@ -95,6 +95,17 @@ export interface Task {
   assignees: TaskAssignee[];
 }
 
+export interface TaskAttachment {
+  id: string;
+  taskId: string;
+  fileName: string;
+  messageType: MessageType;
+  attachmentUrl: string;
+  senderId: string;
+  sender: Pick<User, 'id' | 'fullName'>;
+  createdAt: string;
+}
+
 export interface MessageReaction {
   id: string;
   messageId: string;
