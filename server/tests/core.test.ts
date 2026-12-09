@@ -10,6 +10,7 @@ import { computeProjectProgress } from '../src/services/progress.js';
 import { buildAnalyticsOverview } from '../src/services/analytics.service.js';
 import { classifyDeadlineWindow, cleanupExpiredAttachments } from '../src/jobs/reminder.job.js';
 import { errorHandler } from '../src/middleware/error-handler.js';
+import { createRateLimiter } from '../src/middleware/rate-limit.js';
 import { createApp } from '../src/app.js';
 
 describe('computeProjectProgress', () => {
@@ -52,6 +53,9 @@ describe('HTTP boundary checks', () => {
     const health = await request(app).get('/health');
     expect(health.status).toBe(200);
     expect(health.body).toEqual({ ok: true });
+    expect(health.headers['x-powered-by']).toBeUndefined();
+    expect(health.headers['x-frame-options']).toBe('DENY');
+    expect(health.headers['x-content-type-options']).toBe('nosniff');
 
     const projects = await request(app).get('/api/projects');
     expect(projects.status).toBe(401);
@@ -221,5 +225,40 @@ describe('cleanupExpiredAttachments', () => {
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('createRateLimiter', () => {
+  it('blocks requests exceeding max within window with 429', () => {
+    const limiter = createRateLimiter({
+      windowMs: 60_000,
+      max: 2,
+      message: 'Too many requests',
+    });
+    const req = { ip: '1.2.3.4', socket: { remoteAddress: '1.2.3.4' } } as Request;
+    let nextCount = 0;
+    const next = () => {
+      nextCount += 1;
+    };
+    const res = {
+      statusCode: 200,
+      body: null as unknown,
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload: unknown) {
+        this.body = payload;
+        return this;
+      },
+    };
+
+    limiter(req, res as unknown as Response, next);
+    limiter(req, res as unknown as Response, next);
+    limiter(req, res as unknown as Response, next);
+
+    expect(nextCount).toBe(2);
+    expect(res.statusCode).toBe(429);
+    expect(res.body).toEqual({ error: 'Too many requests' });
   });
 });

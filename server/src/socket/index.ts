@@ -30,7 +30,9 @@ export function attachSocketServer(httpServer: HttpServer): Server {
         next(new Error('Unauthorized'));
         return;
       }
-      const decoded = jwt.verify(token, env.jwtSecret) as { sub?: string };
+      const decoded = jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] }) as {
+        sub?: string;
+      };
       if (!decoded.sub) {
         next(new Error('Invalid token'));
         return;

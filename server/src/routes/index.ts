@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireBoss } from '../middleware/auth.js';
+import { createRateLimiter } from '../middleware/rate-limit.js';
 import { uploadSingle } from '../middleware/upload.js';
 import { AuthService } from '../services/auth.service.js';
 import { UserService } from '../services/user.service.js';
@@ -41,7 +42,13 @@ export function createApiRouter(): Router {
 
   router.get('/analytics/overview', requireAuth, analyticsController.overview);
 
-  router.post('/auth/login', authController.login);
+  const loginLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 15,
+    message: 'Quá nhiều lần thử đăng nhập, vui lòng thử lại sau 15 phút',
+  });
+
+  router.post('/auth/login', loginLimiter, authController.login);
   router.get('/auth/me', requireAuth, authController.me);
 
   router.get('/users', requireAuth, userController.list);

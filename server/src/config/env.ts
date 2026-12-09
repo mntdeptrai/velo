@@ -4,6 +4,9 @@ const jwtSecret = process.env.JWT_SECRET;
 if (process.env.NODE_ENV !== 'test' && !jwtSecret) {
   throw new Error('JWT_SECRET environment variable is required');
 }
+if (process.env.NODE_ENV === 'production' && (!jwtSecret || jwtSecret.length < 32)) {
+  throw new Error('JWT_SECRET must be at least 32 characters in production');
+}
 
 export const env = {
   port: Number(process.env.PORT || 4000),

@@ -35,7 +35,9 @@ export async function requireAuth(
       throw new HttpError(401, 'Unauthorized');
     }
     const token = header.slice(7);
-    const decoded = jwt.verify(token, env.jwtSecret) as { sub?: string };
+    const decoded = jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] }) as {
+      sub?: string;
+    };
     if (!decoded.sub) {
       throw new HttpError(401, 'Invalid token');
     }

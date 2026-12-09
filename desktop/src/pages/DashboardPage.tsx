@@ -113,9 +113,6 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
           <div className="mt-2 text-[28px] leading-tight font-bold text-slate-900 tabular-nums">
             {summary.totalProjects}
           </div>
-          <div className="mt-1 text-[12px] text-slate-500">
-            {summary.completedProjects} đã xong · {summary.dueSoonProjects} sắp hạn
-          </div>
         </div>
 
         <div className="rounded-xl border border-slate-200/90 border-t-2 border-t-slate-500 bg-white p-4 shadow-xs">
@@ -125,9 +122,6 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
           </div>
           <div className="mt-2 text-[28px] leading-tight font-bold text-slate-900 tabular-nums">
             {summary.totalTasks}
-          </div>
-          <div className="mt-1 text-[12px] text-slate-500">
-            Tỉ lệ hoàn thành {summary.completionRate}%
           </div>
         </div>
 
@@ -139,7 +133,6 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
           <div className="mt-2 text-[28px] leading-tight font-bold text-emerald-700 tabular-nums">
             {summary.completedTasks}
           </div>
-          <div className="mt-1 text-[12px] text-emerald-600">Task trạng thái Done</div>
         </div>
 
         <div className="rounded-xl border border-amber-200 border-t-2 border-t-amber-500 bg-white p-4 shadow-xs">
@@ -150,7 +143,6 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
           <div className="mt-2 text-[28px] leading-tight font-bold text-amber-700 tabular-nums">
             {summary.incompleteTasks}
           </div>
-          <div className="mt-1 text-[12px] text-amber-600">To Do · Doing · Review</div>
         </div>
 
         <div className="rounded-xl border border-rose-200 border-t-2 border-t-rose-600 bg-white p-4 shadow-xs sm:col-span-2 lg:col-span-1">
@@ -160,9 +152,6 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
           </div>
           <div className="mt-2 text-[28px] leading-tight font-bold text-rose-700 tabular-nums">
             {summary.overdueTasks}
-          </div>
-          <div className="mt-1 text-[12px] text-rose-600">
-            {summary.overdueProjects} dự án quá hạn
           </div>
         </div>
       </div>
