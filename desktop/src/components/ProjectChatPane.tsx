@@ -33,6 +33,7 @@ import {
 } from '../lib/local-files';
 import { formatDateTime, getInitials } from '../lib/workspace';
 import type { Message } from '../types/domain';
+import { ChatImagePreview } from './ChatImagePreview';
 
 interface ProjectChatPaneProps {
   conversationId: string | null;
@@ -479,24 +480,39 @@ export function ProjectChatPane({
                             : 'border border-slate-200 bg-slate-50 text-slate-800'
                         }`}
                       >
-                        {renderMessageContent(
-                          msg.content,
-                          mine,
-                          activeConversation?.participants.map((p) => p.user.fullName) ?? [],
+                        {msg.messageType === 'image' && msg.attachmentUrl ? (
+                          <ChatImagePreview
+                            url={msg.attachmentUrl}
+                            alt={msg.content}
+                            mine={mine}
+                            onOpen={() =>
+                              void handleOpenAttachment(msg.id, msg.attachmentUrl!, msg.content)
+                            }
+                          />
+                        ) : (
+                          renderMessageContent(
+                            msg.content,
+                            mine,
+                            activeConversation?.participants.map((p) => p.user.fullName) ?? [],
+                          )
                         )}
                         {msg.attachmentUrl && (() => {
                           const savedLocal = getSavedLocalFile(msg.id);
+                          const isImage = msg.messageType === 'image';
+                          if (isImage && !savedLocal) return null;
                           return (
                             <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void handleOpenAttachment(msg.id, msg.attachmentUrl!, msg.content)
-                                }
-                                className={`underline ${mine ? 'text-indigo-100' : 'text-indigo-600'}`}
-                              >
-                                {savedLocal ? 'Mở file' : 'Tải & Mở'}
-                              </button>
+                              {!isImage && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleOpenAttachment(msg.id, msg.attachmentUrl!, msg.content)
+                                  }
+                                  className={`underline ${mine ? 'text-indigo-100' : 'text-indigo-600'}`}
+                                >
+                                  {savedLocal ? 'Mở file' : 'Tải & Mở'}
+                                </button>
+                              )}
                               {savedLocal && (
                                 <button
                                   type="button"
