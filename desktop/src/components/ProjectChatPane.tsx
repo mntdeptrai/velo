@@ -15,6 +15,7 @@ import {
   Reply,
   Send,
   Smile,
+  ThumbsUp,
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
@@ -415,103 +416,87 @@ export function ProjectChatPane({
                     </div>
                   )}
 
-                  {msg.messageType === 'task_card' && msg.linkedTask ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenTaskCard?.(msg.linkedTask!.id)}
-                      className="w-full rounded-xl border border-amber-300 bg-amber-50 p-3 text-left transition hover:bg-amber-100"
-                    >
-                      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-amber-800">
-                        <CheckSquare className="h-3.5 w-3.5" />
-                        Task được giao từ chat
-                      </div>
-                      <div className="mt-1 text-xs font-bold text-stone-900">
-                        {msg.linkedTask.title}
-                      </div>
-                      <div className="mt-1 text-[11px] text-stone-600">
-                        Trạng thái: {msg.linkedTask.status} · Ưu tiên: {msg.linkedTask.priority}
-                      </div>
-                    </button>
-                  ) : (
-                    <div
-                      className={`inline-block rounded-xl px-3 py-2 text-left text-[13px] whitespace-pre-wrap ${
-                        mine
-                          ? 'bg-indigo-600 text-white'
-                          : 'border border-slate-200 bg-slate-50 text-slate-800'
-                      }`}
-                    >
-                      {renderMessageContent(msg.content, mine)}
-                      {msg.attachmentUrl && (() => {
-                        const savedLocal = getSavedLocalFile(msg.id);
-                        return (
-                          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleOpenAttachment(msg.id, msg.attachmentUrl!, msg.content)
-                              }
-                              className={`underline ${mine ? 'text-indigo-100' : 'text-indigo-600'}`}
-                            >
-                              {savedLocal ? 'Mở file' : 'Tải & Mở'}
-                            </button>
-                            {savedLocal && (
+                  <div className="relative inline-block max-w-full">
+                    {msg.messageType === 'task_card' && msg.linkedTask ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenTaskCard?.(msg.linkedTask!.id)}
+                        className="w-full rounded-xl border border-amber-300 bg-amber-50 p-3 text-left transition hover:bg-amber-100"
+                      >
+                        <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-amber-800">
+                          <CheckSquare className="h-3.5 w-3.5" />
+                          Task được giao từ chat
+                        </div>
+                        <div className="mt-1 text-xs font-bold text-stone-900">
+                          {msg.linkedTask.title}
+                        </div>
+                        <div className="mt-1 text-[11px] text-stone-600">
+                          Trạng thái: {msg.linkedTask.status} · Ưu tiên: {msg.linkedTask.priority}
+                        </div>
+                      </button>
+                    ) : (
+                      <div
+                        className={`inline-block rounded-xl px-3 py-2 text-left text-[13px] whitespace-pre-wrap ${
+                          mine
+                            ? 'bg-indigo-600 text-white'
+                            : 'border border-slate-200 bg-slate-50 text-slate-800'
+                        }`}
+                      >
+                        {renderMessageContent(msg.content, mine)}
+                        {msg.attachmentUrl && (() => {
+                          const savedLocal = getSavedLocalFile(msg.id);
+                          return (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2">
                               <button
                                 type="button"
-                                title="Mở thư mục chứa file"
-                                onClick={() => void handleRevealAttachment(savedLocal.absolutePath)}
-                                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] ${
-                                  mine
-                                    ? 'bg-indigo-500/50 text-white hover:bg-indigo-500'
-                                    : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                                }`}
+                                onClick={() =>
+                                  void handleOpenAttachment(msg.id, msg.attachmentUrl!, msg.content)
+                                }
+                                className={`underline ${mine ? 'text-indigo-100' : 'text-indigo-600'}`}
                               >
-                                <FolderOpen className="h-3 w-3" />
-                                Thư mục
+                                {savedLocal ? 'Mở file' : 'Tải & Mở'}
                               </button>
-                            )}
-                          </div>
-                        );
-                      })()}
-                    </div>
-                  )}
+                              {savedLocal && (
+                                <button
+                                  type="button"
+                                  title="Mở thư mục chứa file"
+                                  onClick={() => void handleRevealAttachment(savedLocal.absolutePath)}
+                                  className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] ${
+                                    mine
+                                      ? 'bg-indigo-500/50 text-white hover:bg-indigo-500'
+                                      : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                                  }`}
+                                >
+                                  <FolderOpen className="h-3 w-3" />
+                                  Thư mục
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    )}
 
-                  <div className="mt-1 flex flex-wrap items-center gap-1">
-                    {msg.reactions.map((r) => (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => void handleReaction(msg.id, r.emoji)}
-                        className="rounded-full border border-stone-200 bg-white px-1.5 py-0.5 text-[11px] hover:bg-stone-100"
-                      >
-                        {r.emoji}
-                      </button>
-                    ))}
-                    <div className="hidden items-center gap-1 group-hover:inline-flex">
+                    <div
+                      className={`pointer-events-none absolute top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5 rounded-lg border border-slate-200 bg-white/95 px-1 py-0.5 opacity-0 shadow-xs transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 ${
+                        mine ? 'right-full mr-1.5' : 'left-full ml-1.5'
+                      }`}
+                    >
                       <button
                         type="button"
                         title="Trả lời"
                         onClick={() => setReplyTo(msg)}
-                        className="rounded p-0.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                        className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                       >
                         <Reply className="h-3 w-3" />
                       </button>
-                      {QUICK_EMOJIS.map((emoji) => (
-                        <button
-                          key={emoji}
-                          type="button"
-                          onClick={() => void handleReaction(msg.id, emoji)}
-                          className="rounded px-1 text-[11px] hover:bg-stone-100"
-                        >
-                          {emoji}
-                        </button>
-                      ))}
                       {canPinAndConvert && (
                         <>
                           <button
                             type="button"
                             title="Ghim tin nhắn"
                             onClick={() => void handlePin(msg.id)}
-                            className="rounded p-0.5 text-stone-400 hover:bg-stone-100 hover:text-amber-600"
+                            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-amber-600"
                           >
                             <Pin className="h-3 w-3" />
                           </button>
@@ -520,7 +505,7 @@ export function ProjectChatPane({
                               type="button"
                               title="Giao thành Task"
                               onClick={() => onConvertToTask(msg)}
-                              className="rounded p-0.5 text-stone-400 hover:bg-stone-100 hover:text-stone-900"
+                              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-900"
                             >
                               <CheckSquare className="h-3 w-3" />
                             </button>
@@ -528,7 +513,47 @@ export function ProjectChatPane({
                         </>
                       )}
                     </div>
+
+                    {!mine && (
+                      <div className="group/react pointer-events-none absolute -right-2.5 -bottom-2.5 z-10 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100">
+                        <div className="pointer-events-none absolute right-0 bottom-full mb-1 flex items-center gap-0.5 rounded-full border border-slate-200 bg-white px-1.5 py-0.5 opacity-0 shadow-md transition-opacity group-hover/react:pointer-events-auto group-hover/react:opacity-100">
+                          {QUICK_EMOJIS.map((emoji) => (
+                            <button
+                              key={emoji}
+                              type="button"
+                              onClick={() => void handleReaction(msg.id, emoji)}
+                              className="rounded-full px-1 py-0.5 text-[12px] transition hover:scale-110 hover:bg-slate-100"
+                            >
+                              {emoji}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          title="Thả cảm xúc"
+                          onClick={() => void handleReaction(msg.id, '👍')}
+                          className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-xs transition hover:border-indigo-300 hover:text-indigo-600"
+                        >
+                          <ThumbsUp className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
+
+                  {msg.reactions.length > 0 && (
+                    <div className={`mt-1.5 flex flex-wrap items-center gap-1 ${mine ? 'justify-end' : ''}`}>
+                      {msg.reactions.map((r) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => void handleReaction(msg.id, r.emoji)}
+                          className="rounded-full border border-stone-200 bg-white px-1.5 py-0.5 text-[11px] hover:bg-stone-100"
+                        >
+                          {r.emoji}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             );
