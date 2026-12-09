@@ -3,6 +3,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ClipboardEvent,
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
@@ -217,6 +218,31 @@ export function ProjectChatPane({
     } finally {
       setSending(false);
     }
+  };
+
+  const handlePaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const fileItem = items.find((item) => item.kind === 'file');
+    const rawFile = fileItem?.getAsFile() ?? e.clipboardData?.files?.[0] ?? null;
+    if (!rawFile) return;
+
+    e.preventDefault();
+    const mimeExtMap: Record<string, string> = {
+      'image/png': '.png',
+      'image/jpeg': '.jpg',
+      'image/gif': '.gif',
+      'image/webp': '.webp',
+    };
+    const hasExt = /\.[a-z0-9]+$/i.test(rawFile.name);
+    const ext = mimeExtMap[rawFile.type] ?? '.png';
+    const fileName =
+      rawFile.name && rawFile.name !== 'image.png' && hasExt
+        ? rawFile.name
+        : `pasted-${Date.now()}${ext}`;
+    const file = new File([rawFile], fileName, {
+      type: rawFile.type || 'image/png',
+    });
+    void handleUpload(file);
   };
 
   const handleReaction = async (messageId: string, emoji: string) => {
@@ -648,7 +674,8 @@ export function ProjectChatPane({
           value={text}
           onChange={(e) => handleTyping(e.target.value)}
           onKeyDown={handleInputKeyDown}
-          placeholder="Nhập tin nhắn (@tên để nhắc, kéo thả file)..."
+          onPaste={handlePaste}
+          placeholder="Nhập tin nhắn (@tên để nhắc, kéo thả hoặc dán ảnh)..."
           className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-[13px] outline-none focus:border-indigo-600"
         />
 
