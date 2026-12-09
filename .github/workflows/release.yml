@@ -69,6 +69,7 @@ jobs:
               tauriConf.plugins.updater = {
                 pubkey,
                 endpoints: [apiUrl + '/releases/latest.json'],
+                ...(apiUrl.startsWith('http://') ? { dangerousInsecureTransportProtocol: true } : {}),
               };
             }
             fs.writeFileSync(tauriConfPath, JSON.stringify(tauriConf, null, 2) + '\n');
