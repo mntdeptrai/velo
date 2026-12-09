@@ -1,5 +1,6 @@
 import type { ProjectStage, TaskAssigneeRole, TaskPriority, TaskStatus } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
+import { cacheInvalidatePrefix } from '../config/redis.js';
 import { HttpError, type AuthUser } from '../middleware/auth.js';
 import { emitToRoom } from '../socket/emitter.js';
 import { computeProjectProgress } from './progress.js';
@@ -148,6 +149,7 @@ export class TaskService {
     );
 
     emitToRoom(`project:${projectId}`, 'task_updated', { projectId, taskId: serialized.id });
+    void cacheInvalidatePrefix('analytics:overview:');
     return serialized;
   }
 
@@ -214,6 +216,7 @@ export class TaskService {
       projectId: existing.projectId,
       taskId: updated.id,
     });
+    void cacheInvalidatePrefix('analytics:overview:');
 
     return serializeTask(updated);
   }
@@ -232,5 +235,6 @@ export class TaskService {
       projectId: existing.projectId,
       taskId,
     });
+    void cacheInvalidatePrefix('analytics:overview:');
   }
 }

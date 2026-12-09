@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { cacheGet, cacheSet } from '../config/redis.js';
 import { HttpError } from '../middleware/auth.js';
 
 export interface ReleasePlatformEntry {
@@ -64,6 +65,13 @@ export class ReleaseService {
       return this.cachedManifest;
     }
 
+    const redisCached = await cacheGet<LatestManifest>('releases:latest');
+    if (redisCached) {
+      this.cachedManifest = redisCached;
+      this.cachedAt = Date.now();
+      return redisCached;
+    }
+
     const releaseRes = await fetch(
       `https://api.github.com/repos/${env.githubReleaseRepo}/releases/latest`,
       {
@@ -104,6 +112,7 @@ export class ReleaseService {
     const rewritten = rewriteLatestManifest(rawManifest, assets, env.publicBaseUrl);
     this.cachedManifest = rewritten;
     this.cachedAt = Date.now();
+    void cacheSet('releases:latest', rewritten, 300);
     return rewritten;
   }
 

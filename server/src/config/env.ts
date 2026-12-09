@@ -19,4 +19,5 @@ export const env = {
   attachmentTtlDays: Number(process.env.ATTACHMENT_TTL_DAYS || 30),
   githubReleaseRepo: process.env.GITHUB_RELEASE_REPO || 'mntdeptrai/velo',
   githubReleaseToken: process.env.GITHUB_RELEASE_TOKEN || '',
+  redisUrl: process.env.REDIS_URL || '',
 };

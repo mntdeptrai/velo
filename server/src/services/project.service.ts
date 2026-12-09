@@ -1,5 +1,6 @@
 import type { Prisma, ProjectRole, ProjectStage } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
+import { cacheInvalidatePrefix } from '../config/redis.js';
 import { HttpError, type AuthUser } from '../middleware/auth.js';
 import { emitToRoom, syncUserRoomMembership } from '../socket/emitter.js';
 
@@ -129,6 +130,7 @@ export class ProjectService {
       }
     }
 
+    void cacheInvalidatePrefix('analytics:overview:');
     return serializeProject(created);
   }
 
@@ -155,12 +157,14 @@ export class ProjectService {
       },
       include: projectInclude,
     });
+    void cacheInvalidatePrefix('analytics:overview:');
     return serializeProject(updated);
   }
 
   async deleteProject(projectId: string) {
     await prisma.project.delete({ where: { id: projectId } });
     emitToRoom(`project:${projectId}`, 'project_deleted', { projectId });
+    void cacheInvalidatePrefix('analytics:overview:');
   }
 
   async addMember(
@@ -202,6 +206,7 @@ export class ProjectService {
       where: { id: projectId },
       include: projectInclude,
     });
+    void cacheInvalidatePrefix('analytics:overview:');
     return serializeProject(updated!);
   }
 
@@ -244,6 +249,7 @@ export class ProjectService {
       where: { id: projectId },
       include: projectInclude,
     });
+    void cacheInvalidatePrefix('analytics:overview:');
     return serializeProject(updated!);
   }
 
@@ -280,6 +286,7 @@ export class ProjectService {
       currentStage: updated.currentStage,
       progressPercent: updated.progressPercent,
     });
+    void cacheInvalidatePrefix('analytics:overview:');
 
     return serializeProject(updated);
   }

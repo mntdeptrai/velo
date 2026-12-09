@@ -1,5 +1,6 @@
 import type { ProjectStage, SystemRole, TaskStatus } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
+import { cacheGet, cacheSet } from '../config/redis.js';
 import type { AuthUser } from '../middleware/auth.js';
 
 const ALL_STAGES: ProjectStage[] = [
@@ -176,6 +177,9 @@ export function buildAnalyticsOverview(
 export class AnalyticsService {
   async getOverview(user: AuthUser): Promise<AnalyticsOverview> {
     const isBossUser = user.systemRole === 'boss';
+    const cacheKey = `analytics:overview:${isBossUser ? 'boss' : user.id}`;
+    const cached = await cacheGet<AnalyticsOverview>(cacheKey);
+    if (cached) return cached;
 
     const [users, projects, tasks] = await Promise.all([
       prisma.user.findMany({
@@ -207,6 +211,8 @@ export class AnalyticsService {
       }),
     ]);
 
-    return buildAnalyticsOverview(users, projects, tasks);
+    const overview = buildAnalyticsOverview(users, projects, tasks);
+    void cacheSet(cacheKey, overview, 30);
+    return overview;
   }
 }

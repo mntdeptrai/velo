@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { Prisma, type SystemRole } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
+import { cacheInvalidatePrefix } from '../config/redis.js';
 import { HttpError } from '../middleware/auth.js';
 import { disconnectUserSockets } from '../socket/emitter.js';
 import { publicUserSelect } from './auth.service.js';
@@ -30,7 +31,7 @@ export class UserService {
     }
 
     const passwordHash = await bcrypt.hash(input.password, 10);
-    return prisma.user.create({
+    const created = await prisma.user.create({
       data: {
         fullName: input.fullName.trim(),
         email: normalized,
@@ -39,6 +40,8 @@ export class UserService {
       },
       select: publicUserSelect,
     });
+    void cacheInvalidatePrefix('analytics:overview:');
+    return created;
   }
 
   async updateUser(
@@ -57,6 +60,7 @@ export class UserService {
     if (input.isActive === false) {
       disconnectUserSockets(userId);
     }
+    void cacheInvalidatePrefix('analytics:overview:');
     return updated;
   }
 
@@ -76,6 +80,7 @@ export class UserService {
     disconnectUserSockets(userId);
     try {
       await prisma.user.delete({ where: { id: userId } });
+      void cacheInvalidatePrefix('analytics:overview:');
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003') {
         throw new HttpError(
