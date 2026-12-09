@@ -17,14 +17,21 @@ tauriConf.version = version;
 
 const pubkey = (process.env.TAURI_SIGNING_PUBLIC_KEY || '').trim();
 const apiUrl = (process.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+const fallbackApiUrl = (process.env.VITE_FALLBACK_API_URL || '').trim().replace(/\/+$/, '');
 if (pubkey && apiUrl) {
+  const endpoints = [`${apiUrl}/releases/latest.json`];
+  if (fallbackApiUrl) {
+    endpoints.push(`${fallbackApiUrl}/releases/latest.json`);
+  }
   tauriConf.bundle = tauriConf.bundle || {};
   tauriConf.bundle.createUpdaterArtifacts = true;
   tauriConf.plugins = tauriConf.plugins || {};
   tauriConf.plugins.updater = {
     pubkey,
-    endpoints: [`${apiUrl}/releases/latest.json`],
-    ...(apiUrl.startsWith('http://') ? { dangerousInsecureTransportProtocol: true } : {}),
+    endpoints,
+    ...(endpoints.some((u) => u.startsWith('http://'))
+      ? { dangerousInsecureTransportProtocol: true }
+      : {}),
   };
 }
 fs.writeFileSync(tauriConfPath, JSON.stringify(tauriConf, null, 2) + '\n');

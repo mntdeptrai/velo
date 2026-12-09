@@ -16,9 +16,70 @@ import type {
   User,
 } from '../types/domain';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
+const PRIMARY_API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:4000/api').replace(
+  /\/+$/,
+  '',
+);
+const FALLBACK_API_BASE = (import.meta.env.VITE_FALLBACK_API_URL || '').trim().replace(/\/+$/, '');
 
+let activeApiBase = PRIMARY_API_BASE;
 let authToken: string | null = localStorage.getItem('velo_token');
+
+export function isUsingFallbackBackend(): boolean {
+  return Boolean(FALLBACK_API_BASE) && activeApiBase === FALLBACK_API_BASE;
+}
+
+function shouldRetryWithFallback(status: number): boolean {
+  return status === 502 || status === 503 || status === 504;
+}
+
+async function fetchEndpoint(path: string, init: RequestInit): Promise<Response> {
+  try {
+    const response = await fetch(`${activeApiBase}${path}`, init);
+    if (FALLBACK_API_BASE && activeApiBase !== FALLBACK_API_BASE && shouldRetryWithFallback(response.status)) {
+      activeApiBase = FALLBACK_API_BASE;
+      return fetch(`${FALLBACK_API_BASE}${path}`, init);
+    }
+    return response;
+  } catch (err) {
+    if (FALLBACK_API_BASE && activeApiBase !== FALLBACK_API_BASE) {
+      activeApiBase = FALLBACK_API_BASE;
+      return fetch(`${FALLBACK_API_BASE}${path}`, init);
+    }
+    throw err;
+  }
+}
+
+async function fetchAttachmentResponse(url: string, headers: Headers): Promise<Response> {
+  const buildFallbackUrl = () => {
+    if (!FALLBACK_API_BASE) return null;
+    try {
+      const target = new URL(url);
+      const fallback = new URL(FALLBACK_API_BASE);
+      if (target.origin === fallback.origin) return null;
+      return `${fallback.origin}${target.pathname}${target.search}`;
+    } catch {
+      return null;
+    }
+  };
+
+  try {
+    const response = await fetch(url, { headers });
+    if (shouldRetryWithFallback(response.status)) {
+      const fallbackUrl = buildFallbackUrl();
+      if (fallbackUrl) {
+        return fetch(fallbackUrl, { headers });
+      }
+    }
+    return response;
+  } catch (err) {
+    const fallbackUrl = buildFallbackUrl();
+    if (fallbackUrl) {
+      return fetch(fallbackUrl, { headers });
+    }
+    throw err;
+  }
+}
 
 export function setAuthToken(token: string | null): void {
   authToken = token;
@@ -42,7 +103,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set('Authorization', `Bearer ${authToken}`);
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await fetchEndpoint(path, {
     ...init,
     headers,
   });
@@ -257,7 +318,7 @@ export const api = {
     if (authToken) {
       headers.set('Authorization', `Bearer ${authToken}`);
     }
-    const response = await fetch(url, { headers });
+    const response = await fetchAttachmentResponse(url, headers);
     if (!response.ok) {
       if (response.status === 410) {
         throw new Error('Tệp đã hết hạn trên máy chủ');
@@ -273,7 +334,7 @@ export const api = {
     if (authToken) {
       headers.set('Authorization', `Bearer ${authToken}`);
     }
-    const response = await fetch(url, { headers });
+    const response = await fetchAttachmentResponse(url, headers);
     if (!response.ok) {
       if (response.status === 410) {
         throw new Error('Tệp đã hết hạn trên máy chủ');

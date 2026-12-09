@@ -48,6 +48,7 @@ jobs:
         env:
           TAG_NAME: ${{ github.ref_name }}
           VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_FALLBACK_API_URL: ${{ vars.VITE_FALLBACK_API_URL }}
           TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
         run: node desktop/scripts/sync-release.mjs
 
@@ -56,6 +57,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VITE_API_URL: ${{ vars.VITE_API_URL }}
           VITE_SOCKET_URL: ${{ vars.VITE_SOCKET_URL }}
+          VITE_FALLBACK_API_URL: ${{ vars.VITE_FALLBACK_API_URL }}
+          VITE_FALLBACK_SOCKET_URL: ${{ vars.VITE_FALLBACK_SOCKET_URL }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
