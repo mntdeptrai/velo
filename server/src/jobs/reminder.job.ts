@@ -9,6 +9,16 @@ import { emitToRoom } from '../socket/emitter.js';
 
 export type ReminderWindow = 'overdue' | '2h' | '24h' | null;
 
+export const STALE_PROJECT_DAYS = 7;
+
+export function isProjectStale(
+  lastActivityAt: Date,
+  now: Date,
+  staleDays: number = STALE_PROJECT_DAYS,
+): boolean {
+  return now.getTime() - lastActivityAt.getTime() >= staleDays * 24 * 60 * 60 * 1000;
+}
+
 export function classifyDeadlineWindow(deadline: Date, now: Date): ReminderWindow {
   const diffHours = (deadline.getTime() - now.getTime()) / (60 * 60 * 1000);
   if (diffHours < 0) return 'overdue';
@@ -145,6 +155,59 @@ export async function runDeadlineScan(now: Date = new Date()): Promise<void> {
         referenceType: 'project',
         referenceId: project.id,
         dedupKey,
+      });
+    }
+  }
+
+  await runStaleProjectScan(now);
+}
+
+export async function runStaleProjectScan(now: Date = new Date()): Promise<void> {
+  const dayKey = now.toISOString().slice(0, 10);
+  const staleCutoff = new Date(now.getTime() - STALE_PROJECT_DAYS * 24 * 60 * 60 * 1000);
+
+  const [bosses, staleProjects] = await Promise.all([
+    prisma.user.findMany({
+      where: { systemRole: 'boss', isActive: true },
+      select: { id: true },
+    }),
+    prisma.project.findMany({
+      where: {
+        currentStage: { not: 'completed' },
+        updatedAt: { lte: staleCutoff },
+        tasks: { none: { updatedAt: { gt: staleCutoff } } },
+        stageLogs: { none: { createdAt: { gt: staleCutoff } } },
+        OR: [
+          { conversation: { is: null } },
+          { conversation: { is: { lastMessageAt: null } } },
+          { conversation: { is: { lastMessageAt: { lte: staleCutoff } } } },
+        ],
+      },
+      include: {
+        members: {
+          where: { projectRole: 'lead', user: { isActive: true } },
+          select: { userId: true },
+        },
+      },
+      take: 200,
+    }),
+  ]);
+
+  for (const project of staleProjects) {
+    const recipients = new Set<string>([
+      ...bosses.map((b) => b.id),
+      ...project.members.map((m) => m.userId),
+    ]);
+
+    for (const userId of recipients) {
+      await dispatchDeduplicatedNotification({
+        userId,
+        type: 'daily_digest',
+        title: `Dự án quá 7 ngày chưa cập nhật: ${project.code} — ${project.name}`,
+        body: `Tiến độ hiện tại: ${project.progressPercent}%. Vui lòng kiểm tra và cập nhật tiến độ.`,
+        referenceType: 'project',
+        referenceId: project.id,
+        dedupKey: `project:${project.id}:stale7d:${dayKey}:${userId}`,
       });
     }
   }

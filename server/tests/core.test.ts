@@ -8,7 +8,11 @@ import multer from 'multer';
 import type { NextFunction, Request, Response } from 'express';
 import { computeProjectProgress } from '../src/services/progress.js';
 import { buildAnalyticsOverview } from '../src/services/analytics.service.js';
-import { classifyDeadlineWindow, cleanupExpiredAttachments } from '../src/jobs/reminder.job.js';
+import {
+  classifyDeadlineWindow,
+  cleanupExpiredAttachments,
+  isProjectStale,
+} from '../src/jobs/reminder.job.js';
 import { errorHandler } from '../src/middleware/error-handler.js';
 import { createRateLimiter } from '../src/middleware/rate-limit.js';
 import { createApp } from '../src/app.js';
@@ -43,6 +47,16 @@ describe('classifyDeadlineWindow', () => {
     expect(classifyDeadlineWindow(new Date('2026-12-09T10:30:00.000Z'), now)).toBe('2h');
     expect(classifyDeadlineWindow(new Date('2026-12-10T05:00:00.000Z'), now)).toBe('24h');
     expect(classifyDeadlineWindow(new Date('2026-12-12T09:00:00.000Z'), now)).toBeNull();
+  });
+});
+
+describe('isProjectStale', () => {
+  const now = new Date('2026-12-09T09:00:00.000Z');
+
+  it('flags projects inactive for 7 days or more', () => {
+    expect(isProjectStale(new Date('2026-12-02T10:00:00.000Z'), now)).toBe(false);
+    expect(isProjectStale(new Date('2026-12-02T09:00:00.000Z'), now)).toBe(true);
+    expect(isProjectStale(new Date('2026-12-01T09:00:00.000Z'), now)).toBe(true);
   });
 });
 
