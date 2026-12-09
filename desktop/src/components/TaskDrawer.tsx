@@ -15,6 +15,7 @@ import {
   downloadAndOpenAttachment,
   getSavedLocalFile,
   isTauriRuntime,
+  resizeImageIfNeeded,
   revealLocalAttachment,
   saveBytesToLocalVelo,
   type SavedLocalFile,
@@ -140,13 +141,14 @@ export function TaskDrawer({ task, project, onClose }: TaskDrawerProps) {
   };
 
   const handleUploadFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const rawFile = event.target.files?.[0];
     event.target.value = '';
-    if (!file) return;
+    if (!rawFile) return;
 
     setUploading(true);
     setError(null);
     try {
+      const file = await resizeImageIfNeeded(rawFile);
       const created = await api.uploadTaskAttachment(task.id, file);
       if (isTauriRuntime()) {
         const bytes = new Uint8Array(await file.arrayBuffer());

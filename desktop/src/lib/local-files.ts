@@ -143,3 +143,59 @@ export async function downloadAndOpenAttachment(
   window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
   return null;
 }
+
+const RESIZABLE_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const MAX_IMAGE_DIMENSION = 1920;
+const MAX_UNCOMPRESSED_BYTES = 1.5 * 1024 * 1024;
+
+export async function resizeImageIfNeeded(file: File): Promise<File> {
+  if (!RESIZABLE_IMAGE_TYPES.has(file.type) || typeof document === 'undefined') {
+    return file;
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Invalid image'));
+      el.src = objectUrl;
+    });
+
+    const maxSide = Math.max(img.naturalWidth, img.naturalHeight);
+    if (maxSide <= MAX_IMAGE_DIMENSION && file.size <= MAX_UNCOMPRESSED_BYTES) {
+      return file;
+    }
+
+    const scale = maxSide > MAX_IMAGE_DIMENSION ? MAX_IMAGE_DIMENSION / maxSide : 1;
+    const width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const targetType = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/webp';
+    const targetExt = targetType === 'image/jpeg' ? '.jpg' : '.webp';
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, targetType, 0.85),
+    );
+    if (!blob || (maxSide <= MAX_IMAGE_DIMENSION && blob.size >= file.size)) {
+      return file;
+    }
+
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'image';
+    return new File([blob], `${baseName}${targetExt}`, {
+      type: targetType,
+      lastModified: file.lastModified,
+    });
+  } catch {
+    return file;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}

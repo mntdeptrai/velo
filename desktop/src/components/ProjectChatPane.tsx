@@ -27,6 +27,7 @@ import {
   downloadAndOpenAttachment,
   getSavedLocalFile,
   isTauriRuntime,
+  resizeImageIfNeeded,
   revealLocalAttachment,
   saveBytesToLocalVelo,
 } from '../lib/local-files';
@@ -201,11 +202,12 @@ export function ProjectChatPane({
     }
   };
 
-  const handleUpload = async (file: File) => {
+  const handleUpload = async (rawFile: File) => {
     if (!conversationId) return;
     setSending(true);
     setChatError(null);
     try {
+      const file = await resizeImageIfNeeded(rawFile);
       const created = await api.uploadAttachment(conversationId, file);
       if (isTauriRuntime()) {
         const buffer = await file.arrayBuffer();
