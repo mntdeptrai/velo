@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Layers, Lock, User } from 'lucide-react';
 import { useAuthStore } from '../stores/auth.store';
+import { PasswordInput } from '../components/PasswordInput';
 
 export function LoginPage() {
   const { login, loading, error } = useAuthStore();
@@ -50,15 +51,14 @@ export function LoginPage() {
               Mật khẩu
             </label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-slate-400" />
-              <input
-                type="password"
+              <Lock className="pointer-events-none absolute top-2.5 left-3 z-10 h-4 w-4 text-slate-400" />
+              <PasswordInput
                 name="password"
                 autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white py-2 pr-3 pl-9 text-[14px] text-slate-900 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100"
+                className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 text-[14px] text-slate-900 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100"
               />
             </div>
           </div>

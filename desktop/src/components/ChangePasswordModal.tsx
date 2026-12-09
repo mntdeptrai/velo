@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { api } from '../api/client';
+import { PasswordInput } from './PasswordInput';
 
 interface ChangePasswordModalProps {
   onClose: () => void;
@@ -55,8 +56,7 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
             <label className="mb-1 block text-[12px] font-semibold text-slate-600">
               Mật khẩu hiện tại
             </label>
-            <input
-              type="password"
+            <PasswordInput
               required
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
@@ -68,8 +68,7 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
             <label className="mb-1 block text-[12px] font-semibold text-slate-600">
               Mật khẩu mới (tối thiểu 6 ký tự)
             </label>
-            <input
-              type="password"
+            <PasswordInput
               required
               minLength={6}
               value={newPassword}
@@ -82,8 +81,7 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
             <label className="mb-1 block text-[12px] font-semibold text-slate-600">
               Xác nhận mật khẩu mới
             </label>
-            <input
-              type="password"
+            <PasswordInput
               required
               minLength={6}
               value={confirmPassword}

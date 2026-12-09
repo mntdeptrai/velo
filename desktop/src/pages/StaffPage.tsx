@@ -3,6 +3,7 @@ import { KeyRound, Plus, Shield, Trash2, UserCheck, UserX } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuthStore } from '../stores/auth.store';
 import { useWorkspaceStore } from '../stores/workspace.store';
+import { PasswordInput } from '../components/PasswordInput';
 import type { SystemRole, User } from '../types/domain';
 import { formatShortDate } from '../lib/workspace';
 
@@ -248,8 +249,7 @@ export function StaffPage() {
                 <label className="mb-1 block text-[12px] font-semibold text-slate-600">
                   Mật khẩu ban đầu
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   minLength={6}
                   value={password}
@@ -307,8 +307,7 @@ export function StaffPage() {
                 <label className="mb-1 block text-[12px] font-semibold text-slate-600">
                   Mật khẩu mới (tối thiểu 6 ký tự)
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   minLength={6}
                   value={resetPasswordValue}
