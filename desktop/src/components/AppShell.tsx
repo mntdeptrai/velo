@@ -156,52 +156,44 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-white">
-      <div className="border-b border-slate-200 px-4 py-3.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
-              <Layers className="h-4 w-4" />
-            </div>
-            <div className="text-[16px] font-semibold tracking-tight text-slate-900">Velo</div>
-          </div>
+      <div className="border-b border-slate-200 px-3 py-3">
+        {updateState.status === 'ready' && (
+          <button
+            type="button"
+            title={`Khởi động lại để cập nhật lên v${updateState.version ?? ''}`}
+            onClick={() => void restartToApplyUpdate()}
+            className="mb-2 w-full rounded-full bg-blue-600 px-3 py-1 text-[12px] font-medium text-white shadow-xs transition hover:bg-blue-700"
+          >
+            Restart to Update →
+          </button>
+        )}
 
-          <div className="flex items-center gap-1.5">
-            {updateState.status === 'ready' && (
-              <button
-                type="button"
-                title={`Khởi động lại để cập nhật lên v${updateState.version ?? ''}`}
-                onClick={() => void restartToApplyUpdate()}
-                className="rounded-full bg-blue-600 px-3 py-1 text-[12px] font-medium text-white shadow-xs transition hover:bg-blue-700"
-              >
-                Restart to Update →
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(false)}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:hidden"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setQuickSearchOpen(true);
+            }}
+            className="flex min-w-0 flex-1 items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[13px] font-medium text-slate-500 transition hover:border-slate-300 hover:bg-slate-100"
+          >
+            <span className="flex items-center gap-2">
+              <Search className="h-3.5 w-3.5 text-slate-400" />
+              Tìm nhanh...
+            </span>
+            <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+              ⌘K
+            </kbd>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:hidden"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setMobileMenuOpen(false);
-            setQuickSearchOpen(true);
-          }}
-          className="mt-3 flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[13px] font-medium text-slate-500 transition hover:border-slate-300 hover:bg-slate-100"
-        >
-          <span className="flex items-center gap-2">
-            <Search className="h-3.5 w-3.5 text-slate-400" />
-            Tìm nhanh...
-          </span>
-          <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-            ⌘K
-          </kbd>
-        </button>
       </div>
 
       <div className="flex-1 overflow-y-auto px-3 py-3">
