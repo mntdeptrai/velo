@@ -25,6 +25,7 @@ import {
   pickQuickAccessProjects,
   sortColleaguesByActivity,
 } from '../lib/workspace';
+import { syncTaskbarBadge } from '../lib/desktop';
 import {
   checkAndDownloadUpdate,
   restartToApplyUpdate,
@@ -113,6 +114,11 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
   }
 
   const formatBadgeCount = (count: number) => (count > 99 ? '99+' : String(count));
+  const totalTaskbarBadge = unreadCount + totalProjectUnread + totalDmUnread;
+
+  useEffect(() => {
+    void syncTaskbarBadge(totalTaskbarBadge);
+  }, [totalTaskbarBadge]);
 
   const navItems: { id: ActiveNav; label: string; icon: typeof FolderKanban; hidden?: boolean }[] =
     [

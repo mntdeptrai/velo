@@ -77,3 +77,56 @@ export async function notifyDesktop(title: string, body: string): Promise<void> 
     new Notification(title, { body });
   }
 }
+
+async function renderBadgePngBytes(count: number): Promise<Uint8Array | null> {
+  if (typeof document === 'undefined') return null;
+  const size = 32;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
+  ctx.fillStyle = '#e11d48';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+
+  const label = count > 99 ? '99+' : String(count);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `bold ${label.length >= 3 ? 13 : label.length === 2 ? 16 : 18}px Inter, system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, size / 2, size / 2 + 1);
+
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) return null;
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+export async function syncTaskbarBadge(count: number): Promise<void> {
+  if (typeof document !== 'undefined') {
+    document.title = count > 0 ? `(${count > 99 ? '99+' : count}) Velo` : 'Velo';
+  }
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
+
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    const win = getCurrentWindow();
+
+    await win.setBadgeCount(count > 0 ? count : undefined).catch(() => {});
+
+    if (count > 0) {
+      const bytes = await renderBadgePngBytes(count);
+      if (bytes) {
+        await win.setOverlayIcon(bytes).catch(() => {});
+      }
+    } else {
+      await win.setOverlayIcon(undefined).catch(() => {});
+    }
+  } catch {
+  }
+}
