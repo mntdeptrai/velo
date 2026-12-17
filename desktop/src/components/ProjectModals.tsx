@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Crown, Search, Trash2, UserPlus, X } from 'lucide-react';
 import { api } from '../api/client';
 import { useWorkspaceStore } from '../stores/workspace.store';
+import { CustomSelect } from './CustomSelect';
 import type {
   Project,
   ProjectRole,
@@ -452,14 +453,15 @@ export function MembersModal({ project, canEdit, onClose }: MembersModalProps) {
               )}
 
               <div className="flex items-center gap-2">
-                <select
+                <CustomSelect
                   value={selectedRole}
-                  onChange={(e) => setSelectedRole(e.target.value as ProjectRole)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-600"
-                >
-                  <option value="member">Member</option>
-                  <option value="lead">Project Lead</option>
-                </select>
+                  onChange={(val) => setSelectedRole(val as ProjectRole)}
+                  options={[
+                    { value: 'member', label: 'Member' },
+                    { value: 'lead', label: 'Project Lead' },
+                  ]}
+                  className="!w-32 !py-1.5"
+                />
                 <button
                   type="submit"
                   disabled={selectedUserIds.length === 0 || busy}
@@ -685,31 +687,19 @@ export function CreateTaskModal({
               <label className="mb-1 block text-xs font-semibold text-slate-600">
                 Thuộc giai đoạn
               </label>
-              <select
+              <CustomSelect
                 value={stage}
-                onChange={(e) => setStage(e.target.value as ProjectStage)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-slate-900"
-              >
-                {PROJECT_STAGES.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setStage(val as ProjectStage)}
+                options={PROJECT_STAGES.map((s) => ({ value: s.key, label: s.label }))}
+              />
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-600">Ưu tiên</label>
-              <select
+              <CustomSelect
                 value={priority}
-                onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-slate-900"
-              >
-                {TASK_PRIORITIES.map((p) => (
-                  <option key={p.key} value={p.key}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setPriority(val as TaskPriority)}
+                options={TASK_PRIORITIES.map((p) => ({ value: p.key, label: p.label }))}
+              />
             </div>
           </div>
 
@@ -741,19 +731,15 @@ export function CreateTaskModal({
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-600">Owner *</label>
-              <select
-                required
+              <CustomSelect
                 value={ownerId}
-                onChange={(e) => setOwnerId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs outline-none focus:border-slate-900"
-              >
-                <option value="">Chọn...</option>
-                {project.members.map((m) => (
-                  <option key={m.userId} value={m.userId}>
-                    {m.user.fullName}
-                  </option>
-                ))}
-              </select>
+                onChange={setOwnerId}
+                placeholder="Chọn..."
+                options={project.members.map((m) => ({
+                  value: m.userId,
+                  label: m.user.fullName,
+                }))}
+              />
             </div>
             {!sourceMessageId && (
               <>
@@ -761,35 +747,33 @@ export function CreateTaskModal({
                   <label className="mb-1 block text-xs font-semibold text-slate-600">
                     Collaborator
                   </label>
-                  <select
+                  <CustomSelect
                     value={collaboratorId}
-                    onChange={(e) => setCollaboratorId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs outline-none focus:border-slate-900"
-                  >
-                    <option value="">Không</option>
-                    {project.members.map((m) => (
-                      <option key={m.userId} value={m.userId}>
-                        {m.user.fullName}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setCollaboratorId}
+                    options={[
+                      { value: '', label: 'Không' },
+                      ...project.members.map((m) => ({
+                        value: m.userId,
+                        label: m.user.fullName,
+                      })),
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">
                     Reviewer
                   </label>
-                  <select
+                  <CustomSelect
                     value={reviewerId}
-                    onChange={(e) => setReviewerId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs outline-none focus:border-slate-900"
-                  >
-                    <option value="">Không</option>
-                    {project.members.map((m) => (
-                      <option key={m.userId} value={m.userId}>
-                        {m.user.fullName}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setReviewerId}
+                    options={[
+                      { value: '', label: 'Không' },
+                      ...project.members.map((m) => ({
+                        value: m.userId,
+                        label: m.user.fullName,
+                      })),
+                    ]}
+                  />
                 </div>
               </>
             )}

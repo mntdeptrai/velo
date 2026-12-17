@@ -10,6 +10,7 @@ import {
 import { api } from '../api/client';
 import { useAuthStore } from '../stores/auth.store';
 import { useWorkspaceStore } from '../stores/workspace.store';
+import { CustomSelect } from './CustomSelect';
 import { canManageTasks, canUpdateTaskProgress } from '../lib/permissions';
 import {
   downloadAndOpenAttachment,
@@ -238,37 +239,25 @@ export function TaskDrawer({ task, project, onClose }: TaskDrawerProps) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block font-semibold text-slate-600">Trạng thái</label>
-              <select
+              <CustomSelect
                 disabled={!canUpdate}
                 value={status}
-                onChange={(e) => {
-                  const next = e.target.value as TaskStatus;
+                onChange={(val) => {
+                  const next = val as TaskStatus;
                   setStatus(next);
                   if (next === 'done') setProgressPercent(100);
                 }}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-slate-900 disabled:bg-slate-50"
-              >
-                {TASK_STATUSES.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
+                options={TASK_STATUSES.map((s) => ({ value: s.key, label: s.label }))}
+              />
             </div>
             <div>
               <label className="mb-1 block font-semibold text-slate-600">Ưu tiên</label>
-              <select
+              <CustomSelect
                 disabled={!canFullEdit}
                 value={priority}
-                onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-slate-900 disabled:bg-slate-50"
-              >
-                {TASK_PRIORITIES.map((p) => (
-                  <option key={p.key} value={p.key}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setPriority(val as TaskPriority)}
+                options={TASK_PRIORITIES.map((p) => ({ value: p.key, label: p.label }))}
+              />
             </div>
           </div>
 

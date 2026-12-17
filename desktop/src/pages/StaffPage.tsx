@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useAuthStore } from '../stores/auth.store';
 import { useWorkspaceStore } from '../stores/workspace.store';
 import { PasswordInput } from '../components/PasswordInput';
+import { CustomSelect } from '../components/CustomSelect';
 import type { SystemRole, User } from '../types/domain';
 import { formatShortDate } from '../lib/workspace';
 
@@ -261,14 +262,15 @@ export function StaffPage() {
                 <label className="mb-1 block text-[12px] font-semibold text-slate-600">
                   Vai trò hệ thống
                 </label>
-                <select
+                <CustomSelect
+                  size="md"
                   value={systemRole}
-                  onChange={(e) => setSystemRole(e.target.value as SystemRole)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[14px] outline-none focus:border-indigo-600"
-                >
-                  <option value="staff">Staff (Dev, BA, QA, Sale)</option>
-                  <option value="boss">Boss / Admin</option>
-                </select>
+                  onChange={(val) => setSystemRole(val as SystemRole)}
+                  options={[
+                    { value: 'staff', label: 'Staff (Dev, BA, QA, Sale)' },
+                    { value: 'boss', label: 'Boss / Admin' },
+                  ]}
+                />
               </div>
               {error && (
                 <div className="rounded-lg bg-rose-50 px-3 py-2 text-[13px] text-rose-700">
