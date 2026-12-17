@@ -365,7 +365,7 @@ export function ProjectChatPane({
 
   if (!conversationId) {
     return (
-      <div className="flex h-full items-center justify-center bg-stone-50 p-6 text-xs text-stone-400">
+      <div className="flex h-full items-center justify-center bg-slate-50 p-6 text-xs text-slate-400">
         Chưa có phòng chat cho mục này.
       </div>
     );
@@ -378,9 +378,9 @@ export function ProjectChatPane({
       onDragOver={(e) => e.preventDefault()}
       onDrop={handleDrop}
     >
-      <div className="flex h-13 shrink-0 items-center justify-between border-b border-stone-200 px-4">
-        <div className="truncate text-sm font-bold text-stone-900">{title}</div>
-        <span className="text-[11px] text-stone-400">Kéo thả file · Chuột phải để thao tác</span>
+      <div className="flex h-13 shrink-0 items-center justify-between border-b border-slate-200 px-4">
+        <div className="truncate text-sm font-bold text-slate-900">{title}</div>
+        <span className="text-[11px] text-slate-400">Kéo thả file · Chuột phải để thao tác</span>
       </div>
 
       {pinnedMessages.length > 0 && (
@@ -411,14 +411,14 @@ export function ProjectChatPane({
               type="button"
               disabled={loadingOlder}
               onClick={() => void handleLoadOlder()}
-              className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-1 text-[11px] font-semibold text-stone-600 hover:bg-stone-100 disabled:opacity-50"
+              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50"
             >
               {loadingOlder ? 'Đang tải...' : 'Tải tin nhắn cũ hơn'}
             </button>
           </div>
         )}
         {messages.length === 0 ? (
-          <div className="py-10 text-center text-xs text-stone-400">
+          <div className="py-10 text-center text-xs text-slate-400">
             Chưa có tin nhắn nào. Bắt đầu trao đổi ngay.
           </div>
         ) : (
@@ -437,19 +437,19 @@ export function ProjectChatPane({
                 }}
                 className={`group flex gap-2.5 ${mine ? 'flex-row-reverse' : ''}`}
               >
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-stone-200 text-[10px] font-bold text-stone-700">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[10px] font-bold text-slate-700">
                   {getInitials(msg.sender.fullName)}
                 </div>
 
                 <div className={`max-w-[80%] ${mine ? 'items-end text-right' : ''}`}>
-                  <div className="mb-0.5 flex items-center gap-2 text-[11px] text-stone-500">
-                    <span className="font-semibold text-stone-800">{msg.sender.fullName}</span>
+                  <div className="mb-0.5 flex items-center gap-2 text-[11px] text-slate-500">
+                    <span className="font-semibold text-slate-800">{msg.sender.fullName}</span>
                     <span>{formatDateTime(msg.createdAt)}</span>
                     {msg.isPinned && <Pin className="h-3 w-3 text-amber-600" />}
                   </div>
 
                   {msg.replyTo && (
-                    <div className="mb-1 rounded border-l-2 border-stone-400 bg-stone-100 px-2 py-1 text-left text-[11px] text-stone-600">
+                    <div className="mb-1 rounded border-l-2 border-slate-400 bg-slate-100 px-2 py-1 text-left text-[11px] text-slate-600">
                       <span className="font-semibold">{msg.replyTo.sender.fullName}: </span>
                       {msg.replyTo.content}
                     </div>
@@ -466,10 +466,10 @@ export function ProjectChatPane({
                           <CheckSquare className="h-3.5 w-3.5" />
                           Task được giao từ chat
                         </div>
-                        <div className="mt-1 text-xs font-bold text-stone-900">
+                        <div className="mt-1 text-xs font-bold text-slate-900">
                           {msg.linkedTask.title}
                         </div>
-                        <div className="mt-1 text-[11px] text-stone-600">
+                        <div className="mt-1 text-[11px] text-slate-600">
                           Trạng thái: {msg.linkedTask.status} · Ưu tiên: {msg.linkedTask.priority}
                         </div>
                       </button>
@@ -527,7 +527,7 @@ export function ProjectChatPane({
                     )}
 
                     <div
-                      className={`pointer-events-none absolute top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5 rounded-lg border border-slate-200 bg-white/95 px-1 py-0.5 opacity-0 shadow-xs transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 ${
+                      className={`pointer-events-none absolute top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5 rounded-lg border border-slate-200 bg-white/95 px-1 py-0.5 opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 ${
                         mine ? 'right-full mr-1.5' : 'left-full ml-1.5'
                       }`}
                     >
@@ -581,7 +581,7 @@ export function ProjectChatPane({
                           type="button"
                           title="Thả cảm xúc"
                           onClick={() => void handleReaction(msg.id, '👍')}
-                          className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-xs transition hover:border-indigo-300 hover:text-indigo-600"
+                          className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-indigo-300 hover:text-indigo-600"
                         >
                           <ThumbsUp className="h-3.5 w-3.5" />
                         </button>
@@ -596,7 +596,7 @@ export function ProjectChatPane({
                           key={r.id}
                           type="button"
                           onClick={() => void handleReaction(msg.id, r.emoji)}
-                          className="rounded-full border border-stone-200 bg-white px-1.5 py-0.5 text-[11px] hover:bg-stone-100"
+                          className="rounded-full border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] hover:bg-slate-100"
                         >
                           {r.emoji}
                         </button>
@@ -611,13 +611,13 @@ export function ProjectChatPane({
       </div>
 
       {typingNames.length > 0 && (
-        <div className="px-4 py-1 text-[11px] text-stone-500">
+        <div className="px-4 py-1 text-[11px] text-slate-500">
           {typingNames.join(', ')} đang nhập...
         </div>
       )}
 
       {replyTo && (
-        <div className="flex items-center justify-between border-t border-stone-200 bg-stone-50 px-4 py-1.5 text-xs text-stone-600">
+        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-1.5 text-xs text-slate-600">
           <span className="truncate">
             Trả lời <strong>{replyTo.sender.fullName}</strong>: {replyTo.content}
           </span>
@@ -714,7 +714,7 @@ export function ProjectChatPane({
       {contextMsg && (
         <div
           style={{ top: contextMsg.y, left: contextMsg.x }}
-          className="fixed z-50 w-48 rounded-xl border border-stone-200 bg-white py-1 text-xs shadow-lg"
+          className="fixed z-50 w-48 rounded-xl border border-slate-200 bg-white py-1 text-xs shadow-lg"
         >
           <button
             type="button"
@@ -722,7 +722,7 @@ export function ProjectChatPane({
               setReplyTo(contextMsg.msg);
               setContextMsg(null);
             }}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-stone-100"
+            className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-slate-100"
           >
             <Reply className="h-3.5 w-3.5" />
             Trả lời trích dẫn
@@ -733,7 +733,7 @@ export function ProjectChatPane({
               void handleReaction(contextMsg.msg.id, '👍');
               setContextMsg(null);
             }}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-stone-100"
+            className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-slate-100"
           >
             <Smile className="h-3.5 w-3.5" />
             Thả 👍
@@ -746,7 +746,7 @@ export function ProjectChatPane({
                   void handlePin(contextMsg.msg.id);
                   setContextMsg(null);
                 }}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-stone-100"
+                className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-slate-100"
               >
                 <Pin className="h-3.5 w-3.5" />
                 {contextMsg.msg.isPinned ? 'Bỏ ghim tin nhắn' : 'Ghim tin nhắn'}

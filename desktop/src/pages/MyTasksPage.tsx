@@ -93,7 +93,7 @@ export function MyTasksPage() {
                       key={task.id}
                       type="button"
                       onClick={() => selectTask(task.id)}
-                      className="flex w-full flex-col gap-2 rounded-xl border border-slate-200/90 bg-white px-4 py-3 text-left shadow-xs transition hover:border-indigo-300 sm:flex-row sm:items-center sm:gap-3"
+                      className="flex w-full flex-col gap-2 rounded-xl border border-slate-200/90 bg-white px-4 py-3 text-left shadow-sm transition hover:border-indigo-300 sm:flex-row sm:items-center sm:gap-3"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[14px] font-normal text-slate-900">

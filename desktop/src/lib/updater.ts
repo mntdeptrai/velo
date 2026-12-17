@@ -20,7 +20,7 @@ export async function checkAndDownloadUpdate(
     await update.downloadAndInstall();
     onState({ status: 'ready', version: update.version });
     void notifyDesktop(
-      'Có bản cập nhật Velo mới',
+      'Có bản cập nhật Nhật Minh Alo mới',
       `Phiên bản v${update.version} đã sẵn sàng. Bấm "Restart to Update" để khởi động lại.`,
     );
   } catch {

@@ -168,7 +168,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
             type="button"
             title={`Khởi động lại để cập nhật lên v${updateState.version ?? ''}`}
             onClick={() => void restartToApplyUpdate()}
-            className="mb-2 w-full rounded-full bg-blue-600 px-3 py-1 text-[12px] font-medium text-white shadow-xs transition hover:bg-blue-700"
+            className="mb-2 w-full rounded-full bg-blue-600 px-3 py-1 text-[12px] font-medium text-white shadow-sm transition hover:bg-blue-700"
           >
             Restart to Update →
           </button>
@@ -278,7 +278,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
                   onClick={() => handleProjectClick(project.id)}
                   className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition ${
                     selected
-                      ? 'bg-indigo-600 text-white shadow-xs'
+                      ? 'bg-indigo-600 text-white shadow-sm'
                       : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                   }`}
                 >
@@ -501,7 +501,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
               type="button"
               title={`Khởi động lại để cập nhật lên v${updateState.version ?? ''}`}
               onClick={() => void restartToApplyUpdate()}
-              className="rounded-full bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white shadow-xs transition hover:bg-blue-700"
+              className="rounded-full bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white shadow-sm transition hover:bg-blue-700"
             >
               Restart to Update →
             </button>

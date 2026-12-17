@@ -57,7 +57,7 @@ export function ChatImagePreview({ url, alt, onOpenLightbox }: ChatImagePreviewP
     <button
       type="button"
       onClick={() => onOpenLightbox(src)}
-      className="block overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-xs transition hover:brightness-95 focus:outline-none"
+      className="block overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm transition hover:brightness-95 focus:outline-none"
     >
       <img
         src={src}
@@ -96,7 +96,7 @@ export function ImageLightboxModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex flex-col bg-slate-950/90 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex flex-col bg-slate-950/90 backdrop-blur-sm"
     >
       <div
         onClick={(e) => e.stopPropagation()}

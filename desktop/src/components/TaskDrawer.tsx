@@ -226,18 +226,18 @@ export function TaskDrawer({ task, project, onClose }: TaskDrawerProps) {
 
         <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
           <div>
-            <label className="mb-1 block font-semibold text-stone-600">Tiêu đề</label>
+            <label className="mb-1 block font-semibold text-slate-600">Tiêu đề</label>
             <input
               disabled={!canFullEdit}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-900 outline-none focus:border-stone-900 disabled:bg-stone-50"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900 outline-none focus:border-slate-900 disabled:bg-slate-50"
             />
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block font-semibold text-stone-600">Trạng thái</label>
+              <label className="mb-1 block font-semibold text-slate-600">Trạng thái</label>
               <select
                 disabled={!canUpdate}
                 value={status}
@@ -246,7 +246,7 @@ export function TaskDrawer({ task, project, onClose }: TaskDrawerProps) {
                   setStatus(next);
                   if (next === 'done') setProgressPercent(100);
                 }}
-                className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-stone-900 disabled:bg-stone-50"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-slate-900 disabled:bg-slate-50"
               >
                 {TASK_STATUSES.map((s) => (
                   <option key={s.key} value={s.key}>
@@ -256,12 +256,12 @@ export function TaskDrawer({ task, project, onClose }: TaskDrawerProps) {
               </select>
             </div>
             <div>
-              <label className="mb-1 block font-semibold text-stone-600">Ưu tiên</label>
+              <label className="mb-1 block font-semibold text-slate-600">Ưu tiên</label>
               <select
                 disabled={!canFullEdit}
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-stone-900 disabled:bg-stone-50"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-slate-900 disabled:bg-slate-50"
               >
                 {TASK_PRIORITIES.map((p) => (
                   <option key={p.key} value={p.key}>
@@ -273,9 +273,9 @@ export function TaskDrawer({ task, project, onClose }: TaskDrawerProps) {
           </div>
 
           <div>
-            <div className="mb-1 flex justify-between font-semibold text-stone-600">
+            <div className="mb-1 flex justify-between font-semibold text-slate-600">
               <span>Tiến độ hoàn thành</span>
-              <span className="text-stone-900">{progressPercent}%</span>
+              <span className="text-slate-900">{progressPercent}%</span>
             </div>
             <input
               type="range"
@@ -289,16 +289,16 @@ export function TaskDrawer({ task, project, onClose }: TaskDrawerProps) {
             />
           </div>
 
-          <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
-            <div className="mb-1.5 font-semibold text-stone-600">Phân công &amp; Thời hạn</div>
-            <div className="space-y-1 text-stone-700">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="mb-1.5 font-semibold text-slate-600">Phân công &amp; Thời hạn</div>
+            <div className="space-y-1 text-slate-700">
               <div>Ước tính: {task.estimateHours} giờ</div>
               <div>Deadline: {formatDateTime(task.deadline)}</div>
               <div className="pt-1">
                 {task.assignees.map((a) => (
                   <span
                     key={a.id}
-                    className="mr-1.5 mb-1 inline-block rounded-full border border-stone-200 bg-white px-2 py-0.5 text-[11px]"
+                    className="mr-1.5 mb-1 inline-block rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px]"
                   >
                     {a.user.fullName} ({a.role})
                   </span>
@@ -308,19 +308,19 @@ export function TaskDrawer({ task, project, onClose }: TaskDrawerProps) {
           </div>
 
           <div>
-            <label className="mb-1 block font-semibold text-stone-600">Mô tả</label>
+            <label className="mb-1 block font-semibold text-slate-600">Mô tả</label>
             <textarea
               rows={4}
               disabled={!canFullEdit}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-xs outline-none focus:border-stone-900 disabled:bg-stone-50"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-slate-900 disabled:bg-slate-50"
             />
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="font-semibold text-stone-600">
+              <span className="font-semibold text-slate-600">
                 Tệp báo cáo đính kèm ({attachments.length})
               </span>
               {canUpdate && (
@@ -415,7 +415,7 @@ export function TaskDrawer({ task, project, onClose }: TaskDrawerProps) {
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-stone-200 px-5 py-3.5">
+        <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3.5">
           {canFullEdit ? (
             <button
               type="button"

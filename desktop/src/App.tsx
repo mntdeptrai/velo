@@ -67,8 +67,8 @@ export function App() {
 
   if (loading) {
     return (
-      <div className="flex h-full items-center justify-center bg-stone-50 text-xs text-stone-500">
-        Đang khởi động Velo...
+      <div className="flex h-full items-center justify-center bg-slate-50 text-xs text-slate-500">
+        Đang khởi động Nhật Minh Alo...
       </div>
     );
   }

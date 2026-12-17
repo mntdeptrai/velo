@@ -125,7 +125,7 @@ export function ProjectWorkspacePage({ onOpenCreateProject }: ProjectWorkspacePa
           onClick={() => setMobilePane('tasks')}
           className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[14px] font-medium transition ${
             mobilePane === 'tasks'
-              ? 'bg-indigo-600 text-white shadow-xs'
+              ? 'bg-indigo-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
@@ -137,7 +137,7 @@ export function ProjectWorkspacePage({ onOpenCreateProject }: ProjectWorkspacePa
           onClick={() => setMobilePane('chat')}
           className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[14px] font-medium transition ${
             mobilePane === 'chat'
-              ? 'bg-indigo-600 text-white shadow-xs'
+              ? 'bg-indigo-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
@@ -229,7 +229,7 @@ export function ProjectWorkspacePage({ onOpenCreateProject }: ProjectWorkspacePa
                   onClick={() => setStageTarget(stage.key)}
                   className={`rounded-lg border px-2 py-1.5 text-center text-[12px] font-semibold transition ${
                     isCurrent
-                      ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
+                      ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
                       : isPassed
                         ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-400'
                         : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300'
@@ -297,7 +297,7 @@ export function ProjectWorkspacePage({ onOpenCreateProject }: ProjectWorkspacePa
                     key={task.id}
                     type="button"
                     onClick={() => selectTask(task.id)}
-                    className="flex w-full flex-col gap-2 rounded-xl border border-slate-200/90 bg-white px-4 py-3 text-left shadow-xs transition hover:border-indigo-300 sm:flex-row sm:items-center sm:gap-3"
+                    className="flex w-full flex-col gap-2 rounded-xl border border-slate-200/90 bg-white px-4 py-3 text-left shadow-sm transition hover:border-indigo-300 sm:flex-row sm:items-center sm:gap-3"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">

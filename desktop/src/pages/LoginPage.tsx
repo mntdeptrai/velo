@@ -24,7 +24,7 @@ export function LoginPage() {
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white">
             <Layers className="h-4 w-4" />
           </div>
-          <h1 className="text-[20px] font-semibold tracking-tight text-slate-900">Velo</h1>
+          <h1 className="text-[20px] font-semibold tracking-tight text-slate-900">Nhật Minh Alo</h1>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

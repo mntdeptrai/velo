@@ -67,11 +67,11 @@ export function QuickSearchModal() {
 
         <div className="max-h-96 space-y-4 overflow-y-auto p-4 text-xs">
           <div>
-            <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-stone-400">
+            <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Dự án
             </div>
             {matchedProjects.length === 0 ? (
-              <div className="text-stone-400">Không có kết quả</div>
+              <div className="text-slate-400">Không có kết quả</div>
             ) : (
               matchedProjects.map((p) => (
                 <button
@@ -92,11 +92,11 @@ export function QuickSearchModal() {
           </div>
 
           <div>
-            <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-stone-400">
+            <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Task của tôi
             </div>
             {matchedTasks.length === 0 ? (
-              <div className="text-stone-400">Không có kết quả</div>
+              <div className="text-slate-400">Không có kết quả</div>
             ) : (
               matchedTasks.map((t) => (
                 <button
@@ -117,11 +117,11 @@ export function QuickSearchModal() {
           </div>
 
           <div>
-            <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-stone-400">
+            <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Nhắn tin riêng
             </div>
             {matchedUsers.length === 0 ? (
-              <div className="text-stone-400">Không có kết quả</div>
+              <div className="text-slate-400">Không có kết quả</div>
             ) : (
               matchedUsers.map((u) => (
                 <button

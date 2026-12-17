@@ -98,7 +98,7 @@ export function StaffPage() {
         <button
           type="button"
           onClick={() => setModalOpen(true)}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-[14px] font-medium text-white shadow-xs hover:bg-indigo-700"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-[14px] font-medium text-white shadow-sm hover:bg-indigo-700"
         >
           <Plus className="h-4 w-4" />
           Tạo nhân viên
@@ -111,7 +111,7 @@ export function StaffPage() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-xs">
+      <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] text-left text-[14px] font-normal">
             <thead className="border-b border-slate-200 bg-slate-50 text-[12px] font-semibold uppercase tracking-wider text-slate-500">

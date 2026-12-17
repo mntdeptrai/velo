@@ -102,7 +102,7 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
           <button
             type="button"
             onClick={onOpenCreateProject}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-[14px] font-medium text-white shadow-xs transition hover:bg-indigo-700"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-[14px] font-medium text-white shadow-sm transition hover:bg-indigo-700"
           >
             <Plus className="h-4 w-4" />
             Tạo dự án mới
@@ -111,7 +111,7 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
       </div>
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <div className="rounded-xl border border-slate-200/90 border-t-2 border-t-indigo-600 bg-white p-4 shadow-xs">
+        <div className="rounded-xl border border-slate-200/90 border-t-2 border-t-indigo-600 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-[13px] font-medium text-slate-500">
             <span>{bossUser ? 'Tổng dự án' : 'Dự án tham gia'}</span>
             <FolderKanban className="h-4 w-4 text-indigo-600" />
@@ -121,7 +121,7 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200/90 border-t-2 border-t-slate-500 bg-white p-4 shadow-xs">
+        <div className="rounded-xl border border-slate-200/90 border-t-2 border-t-slate-500 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-[13px] font-medium text-slate-500">
             <span>{bossUser ? 'Tổng công việc' : 'Việc của tôi'}</span>
             <ListChecks className="h-4 w-4 text-slate-500" />
@@ -131,7 +131,7 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
           </div>
         </div>
 
-        <div className="rounded-xl border border-emerald-200 border-t-2 border-t-emerald-600 bg-white p-4 shadow-xs">
+        <div className="rounded-xl border border-emerald-200 border-t-2 border-t-emerald-600 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-[13px] font-medium text-emerald-700">
             <span>Đã hoàn thành</span>
             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
@@ -141,7 +141,7 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
           </div>
         </div>
 
-        <div className="rounded-xl border border-amber-200 border-t-2 border-t-amber-500 bg-white p-4 shadow-xs">
+        <div className="rounded-xl border border-amber-200 border-t-2 border-t-amber-500 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-[13px] font-medium text-amber-800">
             <span>Chưa hoàn thành</span>
             <Clock className="h-4 w-4 text-amber-500" />
@@ -151,7 +151,7 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
           </div>
         </div>
 
-        <div className="rounded-xl border border-rose-200 border-t-2 border-t-rose-600 bg-white p-4 shadow-xs sm:col-span-2 lg:col-span-1">
+        <div className="rounded-xl border border-rose-200 border-t-2 border-t-rose-600 bg-white p-4 shadow-sm sm:col-span-2 lg:col-span-1">
           <div className="flex items-center justify-between text-[13px] font-medium text-rose-700">
             <span>Trễ hạn</span>
             <AlertTriangle className="h-4 w-4 text-rose-600" />
@@ -162,7 +162,7 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
         </div>
       </div>
 
-      <div className="mb-6 rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5">
+      <div className="mb-6 rounded-xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-[18px] font-semibold text-slate-900">Phân bổ theo 6 giai đoạn</h2>
           <span className="text-[13px] font-medium text-indigo-700 tabular-nums">
@@ -198,7 +198,7 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
       </div>
 
       {bossUser ? (
-        <div className="mb-6 overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-xs">
+        <div className="mb-6 overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-sm">
           <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-4 sm:px-5 md:flex-row md:items-center md:justify-between">
             <div>
               <h2 className="text-[18px] font-semibold text-slate-900">
@@ -328,7 +328,7 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
           </div>
         </div>
       ) : (
-        <div className="mb-6 rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5">
+        <div className="mb-6 rounded-xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-[18px] font-semibold text-slate-900">
@@ -352,7 +352,7 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-xs">
+      <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-5 py-4">
           <h2 className="text-[18px] font-semibold text-slate-900">
             {bossUser ? `Danh sách Dự án (${projects.length})` : `Dự án của tôi (${projects.length})`}

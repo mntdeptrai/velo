@@ -88,13 +88,13 @@ export function ProjectFormModal({ project, onClose }: CreateProjectModalProps) 
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
       <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-stone-900">
+          <h2 className="text-base font-bold text-slate-900">
             {project ? 'Cập nhật thông tin dự án' : 'Tạo dự án mới'}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-4 w-4" />
           </button>
@@ -103,57 +103,57 @@ export function ProjectFormModal({ project, onClose }: CreateProjectModalProps) 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
           {!project && (
             <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
                 Mã dự án (tự sinh)
               </label>
               <input
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm uppercase outline-none focus:border-stone-900"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm uppercase outline-none focus:border-slate-900"
               />
             </div>
           )}
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-600">Tên dự án</label>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">Tên dự án</label>
             <input
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
             />
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">Khách hàng</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">Khách hàng</label>
               <input
                 required
                 value={clientName}
                 onChange={(e) => setClientName(e.target.value)}
-                className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
                 Deadline tổng
               </label>
               <input
                 type="date"
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
-                className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-600">Mô tả</label>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">Mô tả</label>
             <textarea
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
             />
           </div>
 
@@ -165,7 +165,7 @@ export function ProjectFormModal({ project, onClose }: CreateProjectModalProps) 
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-stone-200 px-3.5 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100"
+              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100"
             >
               Hủy
             </button>
@@ -222,21 +222,21 @@ export function StageTransitionModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
       <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-        <h2 className="text-base font-bold text-stone-900">Xác nhận chuyển giai đoạn</h2>
-        <p className="mt-1 text-xs text-stone-600">
-          {fromLabel} → <span className="font-bold text-stone-900">{toLabel}</span>
+        <h2 className="text-base font-bold text-slate-900">Xác nhận chuyển giai đoạn</h2>
+        <p className="mt-1 text-xs text-slate-600">
+          {fromLabel} → <span className="font-bold text-slate-900">{toLabel}</span>
         </p>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-600">
+            <label className="mb-1 block text-xs font-semibold text-slate-600">
               Ghi chú chuyển khâu (lưu vào lịch sử)
             </label>
             <textarea
               rows={3}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
             />
           </div>
           {error && (
@@ -246,7 +246,7 @@ export function StageTransitionModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-stone-200 px-3.5 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100"
+              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100"
             >
               Hủy
             </button>
@@ -360,10 +360,10 @@ export function MembersModal({ project, canEdit, onClose }: MembersModalProps) {
       <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-base font-bold text-stone-900">
+            <h2 className="text-base font-bold text-slate-900">
               Thành viên &amp; Project Lead ({project.members.length})
             </h2>
-            <p className="text-xs text-stone-500">
+            <p className="text-xs text-slate-500">
               {canEdit
                 ? 'Thêm/gỡ thành viên sẽ tự động đồng bộ vào phòng chat dự án'
                 : 'Danh sách thành viên tham gia dự án (chỉ Boss được chỉnh sửa)'}
@@ -372,7 +372,7 @@ export function MembersModal({ project, canEdit, onClose }: MembersModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-4 w-4" />
           </button>
@@ -455,7 +455,7 @@ export function MembersModal({ project, canEdit, onClose }: MembersModalProps) {
                 <select
                   value={selectedRole}
                   onChange={(e) => setSelectedRole(e.target.value as ProjectRole)}
-                  className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-600"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-600"
                 >
                   <option value="member">Member</option>
                   <option value="lead">Project Lead</option>
@@ -477,14 +477,14 @@ export function MembersModal({ project, canEdit, onClose }: MembersModalProps) {
           <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div>
         )}
 
-        <div className="mt-4 max-h-72 divide-y divide-stone-100 overflow-y-auto rounded-xl border border-stone-200">
+        <div className="mt-4 max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {project.members.length === 0 ? (
-            <div className="p-6 text-center text-xs text-stone-400">Chưa có thành viên nào.</div>
+            <div className="p-6 text-center text-xs text-slate-400">Chưa có thành viên nào.</div>
           ) : (
             project.members.map((m) => (
               <div key={m.id} className="flex items-center justify-between px-3.5 py-2.5 text-xs">
                 <div>
-                  <div className="flex items-center gap-1.5 font-semibold text-stone-900">
+                  <div className="flex items-center gap-1.5 font-semibold text-slate-900">
                     <span>{m.user.fullName}</span>
                     {m.projectRole === 'lead' && (
                       <span className="inline-flex items-center gap-0.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
@@ -501,7 +501,7 @@ export function MembersModal({ project, canEdit, onClose }: MembersModalProps) {
                       type="button"
                       disabled={busy}
                       onClick={() => void handleToggleLead(m.userId, m.projectRole)}
-                      className="rounded-md border border-stone-200 px-2 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-100"
+                      className="rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
                     >
                       {m.projectRole === 'lead' ? 'Hạ Member' : 'Phong Lead'}
                     </button>
@@ -532,14 +532,14 @@ interface StageLogsDrawerProps {
 
 export function StageLogsDrawer({ logs, onClose }: StageLogsDrawerProps) {
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-stone-950/35">
-      <div className="flex h-full w-full max-w-md flex-col border-l border-stone-200 bg-white">
-        <div className="flex items-center justify-between border-b border-stone-200 px-5 py-4">
-          <h2 className="text-sm font-bold text-stone-900">Lịch sử chuyển giai đoạn</h2>
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/35">
+      <div className="flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white">
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <h2 className="text-sm font-bold text-slate-900">Lịch sử chuyển giai đoạn</h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-4 w-4" />
           </button>
@@ -547,25 +547,25 @@ export function StageLogsDrawer({ logs, onClose }: StageLogsDrawerProps) {
 
         <div className="flex-1 overflow-y-auto p-5">
           {logs.length === 0 ? (
-            <div className="text-center text-xs text-stone-400">Chưa có lịch sử chuyển khâu.</div>
+            <div className="text-center text-xs text-slate-400">Chưa có lịch sử chuyển khâu.</div>
           ) : (
             <div className="space-y-4">
               {logs.map((log) => (
-                <div key={log.id} className="rounded-xl border border-stone-200 bg-stone-50 p-3.5">
+                <div key={log.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-stone-900">
+                    <span className="font-bold text-slate-900">
                       {log.fromStage ? `${log.fromStage} → ` : ''}
                       {log.toStage}
                     </span>
-                    <span className="text-[11px] text-stone-500">
+                    <span className="text-[11px] text-slate-500">
                       {formatDateTime(log.createdAt)}
                     </span>
                   </div>
-                  <div className="mt-1 text-[11px] text-stone-600">
+                  <div className="mt-1 text-[11px] text-slate-600">
                     Thực hiện: {log.changedByUser?.fullName ?? log.changedBy}
                   </div>
                   {log.note && (
-                    <p className="mt-2 rounded-lg bg-white p-2 text-xs text-stone-700">{log.note}</p>
+                    <p className="mt-2 rounded-lg bg-white p-2 text-xs text-slate-700">{log.note}</p>
                   )}
                 </div>
               ))}
@@ -657,13 +657,13 @@ export function CreateTaskModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
       <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-stone-900">
+          <h2 className="text-base font-bold text-slate-900">
             {sourceMessageId ? 'Giao tin nhắn thành Task lẻ' : 'Giao task lẻ mới'}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-4 w-4" />
           </button>
@@ -671,24 +671,24 @@ export function CreateTaskModal({
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-600">Tên task</label>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">Tên task</label>
             <input
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
             />
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
                 Thuộc giai đoạn
               </label>
               <select
                 value={stage}
                 onChange={(e) => setStage(e.target.value as ProjectStage)}
-                className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-stone-900"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-slate-900"
               >
                 {PROJECT_STAGES.map((s) => (
                   <option key={s.key} value={s.key}>
@@ -698,11 +698,11 @@ export function CreateTaskModal({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">Ưu tiên</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">Ưu tiên</label>
               <select
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-stone-900"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-slate-900"
               >
                 {TASK_PRIORITIES.map((p) => (
                   <option key={p.key} value={p.key}>
@@ -715,7 +715,7 @@ export function CreateTaskModal({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
                 Giờ ước tính (trọng số %)
               </label>
               <input
@@ -724,28 +724,28 @@ export function CreateTaskModal({
                 step="0.5"
                 value={estimateHours}
                 onChange={(e) => setEstimateHours(e.target.value)}
-                className="w-full rounded-lg border border-stone-300 px-3 py-2 text-xs outline-none focus:border-stone-900"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-slate-900"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">Deadline</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">Deadline</label>
               <input
                 type="datetime-local"
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
-                className="w-full rounded-lg border border-stone-300 px-3 py-2 text-xs outline-none focus:border-stone-900"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-slate-900"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">Owner *</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">Owner *</label>
               <select
                 required
                 value={ownerId}
                 onChange={(e) => setOwnerId(e.target.value)}
-                className="w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-xs outline-none focus:border-stone-900"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs outline-none focus:border-slate-900"
               >
                 <option value="">Chọn...</option>
                 {project.members.map((m) => (
@@ -758,13 +758,13 @@ export function CreateTaskModal({
             {!sourceMessageId && (
               <>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-stone-600">
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">
                     Collaborator
                   </label>
                   <select
                     value={collaboratorId}
                     onChange={(e) => setCollaboratorId(e.target.value)}
-                    className="w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-xs outline-none focus:border-stone-900"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs outline-none focus:border-slate-900"
                   >
                     <option value="">Không</option>
                     {project.members.map((m) => (
@@ -775,13 +775,13 @@ export function CreateTaskModal({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-stone-600">
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">
                     Reviewer
                   </label>
                   <select
                     value={reviewerId}
                     onChange={(e) => setReviewerId(e.target.value)}
-                    className="w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-xs outline-none focus:border-stone-900"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs outline-none focus:border-slate-900"
                   >
                     <option value="">Không</option>
                     {project.members.map((m) => (
@@ -797,12 +797,12 @@ export function CreateTaskModal({
 
           {!sourceMessageId && (
             <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">Mô tả</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">Mô tả</label>
               <textarea
                 rows={2}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full rounded-lg border border-stone-300 px-3 py-2 text-xs outline-none focus:border-stone-900"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-slate-900"
               />
             </div>
           )}
@@ -815,7 +815,7 @@ export function CreateTaskModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-stone-200 px-3.5 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100"
+              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100"
             >
               Hủy
             </button>
