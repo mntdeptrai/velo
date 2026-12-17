@@ -601,16 +601,50 @@ export function CreateTaskModal({
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [estimateHours, setEstimateHours] = useState('4');
   const [deadline, setDeadline] = useState('');
-  const [ownerId, setOwnerId] = useState(project.members[0]?.userId ?? '');
-  const [collaboratorId, setCollaboratorId] = useState('');
-  const [reviewerId, setReviewerId] = useState('');
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>(() =>
+    project.members.length === 1 ? [project.members[0].userId] : [],
+  );
+  const [assigneeSearch, setAssigneeSearch] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const normalizedAssigneeSearch = assigneeSearch.trim().toLowerCase();
+  const filteredMembers = project.members.filter((m) => {
+    if (!normalizedAssigneeSearch) return true;
+    return m.user.fullName.toLowerCase().includes(normalizedAssigneeSearch);
+  });
+
+  const allVisibleSelected =
+    filteredMembers.length > 0 &&
+    filteredMembers.every((m) => selectedUserIds.includes(m.userId));
+
+  const toggleAssignee = (userId: string) => {
+    if (sourceMessageId) {
+      setSelectedUserIds((prev) => (prev.includes(userId) ? [] : [userId]));
+      return;
+    }
+    setSelectedUserIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId],
+    );
+  };
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      const visibleSet = new Set(filteredMembers.map((m) => m.userId));
+      setSelectedUserIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+      return;
+    }
+    setSelectedUserIds((prev) => {
+      const next = new Set(prev);
+      for (const m of filteredMembers) next.add(m.userId);
+      return Array.from(next);
+    });
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!ownerId) {
-      setError('Vui lòng chọn người chịu trách nhiệm chính (Owner)');
+    if (selectedUserIds.length === 0) {
+      setError('Vui lòng chọn ít nhất 1 người thực hiện');
       return;
     }
     setSubmitting(true);
@@ -626,14 +660,15 @@ export function CreateTaskModal({
           priority,
           estimateHours: hours,
           deadline: isoDeadline,
-          ownerId,
+          ownerId: selectedUserIds[0],
         });
       } else {
-        const assignees: { userId: string; role: TaskAssigneeRole }[] = [
-          { userId: ownerId, role: 'owner' },
-        ];
-        if (collaboratorId) assignees.push({ userId: collaboratorId, role: 'collaborator' });
-        if (reviewerId) assignees.push({ userId: reviewerId, role: 'reviewer' });
+        const assignees: { userId: string; role: TaskAssigneeRole }[] = selectedUserIds.map(
+          (userId, idx) => ({
+            userId,
+            role: idx === 0 ? 'owner' : 'collaborator',
+          }),
+        );
 
         await api.createTask(project.id, {
           stage,
@@ -728,55 +763,84 @@ export function CreateTaskModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">Owner *</label>
-              <CustomSelect
-                value={ownerId}
-                onChange={setOwnerId}
-                placeholder="Chọn..."
-                options={project.members.map((m) => ({
-                  value: m.userId,
-                  label: m.user.fullName,
-                }))}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-600">
+                Người thực hiện *
+                {selectedUserIds.length > 0 && (
+                  <span className="ml-1.5 font-medium text-indigo-600">
+                    ({selectedUserIds.length})
+                  </span>
+                )}
+              </label>
+              {!sourceMessageId && filteredMembers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={toggleSelectAllVisible}
+                  className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                >
+                  {allVisibleSelected
+                    ? 'Bỏ chọn tất cả'
+                    : `Chọn tất cả (${filteredMembers.length})`}
+                </button>
+              )}
+            </div>
+
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-2.5 left-3.5 h-4 w-4 text-slate-400" />
+              <input
+                aria-label="Tìm người thực hiện"
+                value={assigneeSearch}
+                onChange={(e) => setAssigneeSearch(e.target.value)}
+                className="w-full rounded-full border border-slate-200 bg-slate-100 py-2 pr-4 pl-10 text-[13px] text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
               />
             </div>
-            {!sourceMessageId && (
-              <>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    Collaborator
-                  </label>
-                  <CustomSelect
-                    value={collaboratorId}
-                    onChange={setCollaboratorId}
-                    options={[
-                      { value: '', label: 'Không' },
-                      ...project.members.map((m) => ({
-                        value: m.userId,
-                        label: m.user.fullName,
-                      })),
-                    ]}
-                  />
+
+            <div className="max-h-44 overflow-y-auto rounded-xl border border-slate-200 p-1">
+              {project.members.length === 0 ? (
+                <div className="px-3 py-4 text-center text-xs text-slate-400">
+                  Dự án chưa có thành viên nào.
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    Reviewer
-                  </label>
-                  <CustomSelect
-                    value={reviewerId}
-                    onChange={setReviewerId}
-                    options={[
-                      { value: '', label: 'Không' },
-                      ...project.members.map((m) => ({
-                        value: m.userId,
-                        label: m.user.fullName,
-                      })),
-                    ]}
-                  />
+              ) : filteredMembers.length === 0 ? (
+                <div className="px-3 py-4 text-center text-xs text-slate-400">
+                  Không tìm thấy thành viên phù hợp.
                 </div>
-              </>
-            )}
+              ) : (
+                <div className="space-y-0.5">
+                  {filteredMembers.map((m) => {
+                    const checked = selectedUserIds.includes(m.userId);
+                    return (
+                      <label
+                        key={m.userId}
+                        className={`flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-1.5 transition hover:bg-slate-100 ${
+                          checked ? 'bg-indigo-50/70' : ''
+                        }`}
+                      >
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[11px] font-semibold text-indigo-700">
+                          {getInitials(m.user.fullName)}
+                        </div>
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          <span className="truncate text-[13px] font-medium text-slate-900">
+                            {m.user.fullName}
+                          </span>
+                          {m.projectRole === 'lead' && (
+                            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                              Lead
+                            </span>
+                          )}
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleAssignee(m.userId)}
+                          className="ml-auto h-4 w-4 shrink-0 rounded accent-indigo-600"
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           {!sourceMessageId && (
@@ -808,7 +872,11 @@ export function CreateTaskModal({
               disabled={submitting}
               className="rounded-lg bg-indigo-600 px-4 py-2 text-[13px] font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
             >
-              {submitting ? 'Đang giao...' : 'Giao task'}
+              {submitting
+                ? 'Đang giao...'
+                : selectedUserIds.length > 0
+                  ? `Giao task (${selectedUserIds.length})`
+                  : 'Giao task'}
             </button>
           </div>
         </form>
