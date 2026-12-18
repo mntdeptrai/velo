@@ -29,6 +29,7 @@ const PRIMARY_API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:4000
 const FALLBACK_API_BASE = (import.meta.env.VITE_FALLBACK_API_URL || '').trim().replace(/\/+$/, '');
 
 let activeApiBase = PRIMARY_API_BASE;
+let fallbackActivatedAt = 0;
 let authToken: string | null = localStorage.getItem('velo_token');
 
 export class ApiError extends Error {
@@ -48,6 +49,25 @@ function shouldRetryWithFallback(status: number): boolean {
   return status === 502 || status === 503 || status === 504;
 }
 
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function toFriendlyNetworkError(err: unknown): Error {
+  if (err instanceof ApiError) return err;
+  if (err instanceof DOMException && err.name === 'AbortError') {
+    return new Error('Kết nối tới máy chủ bị gián đoạn (timeout), vui lòng thử lại');
+  }
+  if (err instanceof Error) {
+    const msg = err.message.toLowerCase();
+    if (msg.includes('abort') || msg.includes('failed to fetch') || msg.includes('load failed')) {
+      return new Error('Không thể kết nối tới máy chủ, vui lòng kiểm tra mạng hoặc bấm Tải lại');
+    }
+    return err;
+  }
+  return new Error('Không thể kết nối tới máy chủ, vui lòng thử lại');
+}
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
@@ -62,29 +82,67 @@ async function fetchWithTimeout(
   }
 }
 
-async function fetchEndpoint(path: string, init: RequestInit): Promise<Response> {
+async function tryOnce(path: string, init: RequestInit): Promise<Response> {
   const isUpload = init.body instanceof FormData;
-  const primaryTimeoutMs = isUpload ? 60_000 : FALLBACK_API_BASE ? 5_000 : 15_000;
-  const fallbackTimeoutMs = isUpload ? 60_000 : 15_000;
+  const primaryTimeoutMs = isUpload ? 60_000 : FALLBACK_API_BASE ? 6_000 : 15_000;
+  const fallbackTimeoutMs = isUpload ? 60_000 : 12_000;
+
+  if (
+    FALLBACK_API_BASE &&
+    activeApiBase === FALLBACK_API_BASE &&
+    Date.now() - fallbackActivatedAt > 120_000
+  ) {
+    activeApiBase = PRIMARY_API_BASE;
+  }
+
+  const alternateBase =
+    FALLBACK_API_BASE && activeApiBase !== FALLBACK_API_BASE
+      ? FALLBACK_API_BASE
+      : activeApiBase === FALLBACK_API_BASE
+        ? PRIMARY_API_BASE
+        : '';
 
   try {
     const response = await fetchWithTimeout(`${activeApiBase}${path}`, init, primaryTimeoutMs);
-    if (
-      FALLBACK_API_BASE &&
-      activeApiBase !== FALLBACK_API_BASE &&
-      shouldRetryWithFallback(response.status)
-    ) {
-      activeApiBase = FALLBACK_API_BASE;
-      return fetchWithTimeout(`${FALLBACK_API_BASE}${path}`, init, fallbackTimeoutMs);
+    if (alternateBase && shouldRetryWithFallback(response.status)) {
+      activeApiBase = alternateBase;
+      if (alternateBase === FALLBACK_API_BASE) fallbackActivatedAt = Date.now();
+      return fetchWithTimeout(`${alternateBase}${path}`, init, fallbackTimeoutMs);
     }
     return response;
   } catch (err) {
-    if (FALLBACK_API_BASE && activeApiBase !== FALLBACK_API_BASE) {
-      activeApiBase = FALLBACK_API_BASE;
-      return fetchWithTimeout(`${FALLBACK_API_BASE}${path}`, init, fallbackTimeoutMs);
+    if (alternateBase) {
+      activeApiBase = alternateBase;
+      if (alternateBase === FALLBACK_API_BASE) fallbackActivatedAt = Date.now();
+      return fetchWithTimeout(`${alternateBase}${path}`, init, fallbackTimeoutMs);
     }
     throw err;
   }
+}
+
+async function fetchEndpoint(path: string, init: RequestInit): Promise<Response> {
+  const method = (init.method || 'GET').toUpperCase();
+  const maxAttempts = method === 'GET' ? 3 : 1;
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      const response = await tryOnce(path, init);
+      if (attempt < maxAttempts - 1 && shouldRetryWithFallback(response.status)) {
+        await delay(700 * (attempt + 1));
+        continue;
+      }
+      return response;
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxAttempts - 1) {
+        await delay(700 * (attempt + 1));
+        continue;
+      }
+    }
+  }
+
+  throw toFriendlyNetworkError(lastError);
 }
 
 async function fetchAttachmentResponse(url: string, headers: Headers): Promise<Response> {
