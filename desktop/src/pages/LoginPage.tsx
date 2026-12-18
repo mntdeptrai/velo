@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Layers, Lock, User } from 'lucide-react';
+import { Lock, User } from 'lucide-react';
 import { useAuthStore } from '../stores/auth.store';
 import { PasswordInput } from '../components/PasswordInput';
 
@@ -20,11 +20,12 @@ export function LoginPage() {
   return (
     <div className="flex h-full items-center justify-center bg-slate-50 p-4">
       <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white">
-            <Layers className="h-4 w-4" />
-          </div>
-          <h1 className="text-[20px] font-semibold tracking-tight text-slate-900">Nhật Minh Alo</h1>
+        <div className="mb-6 flex flex-col items-center">
+          <img
+            src="/logo.png"
+            alt="Nhật Minh Alo"
+            className="h-14 w-auto max-w-full object-contain"
+          />
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

@@ -4,7 +4,6 @@ import {
   CheckSquare,
   FolderKanban,
   KeyRound,
-  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -544,9 +543,11 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
             <Menu className="h-4 w-4" />
           </button>
           <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white">
-              <Layers className="h-3.5 w-3.5" />
-            </div>
+            <img
+              src="/logo-icon.png"
+              alt="Nhật Minh Alo"
+              className="h-7 w-7 rounded-lg object-contain"
+            />
             <span className="text-[15px] font-semibold text-slate-900">
               {activeNav === 'dashboard' && !bossUser ? 'Thống kê của tôi' : navTitleMap[activeNav]}
             </span>
