@@ -12,6 +12,7 @@ import {
   Menu,
   MessageSquare,
   Power,
+  RefreshCw,
   Search,
   Settings,
   Users,
@@ -53,6 +54,7 @@ export function AppShell({ children }: AppShellProps) {
     conversations,
     notifications,
     setQuickSearchOpen,
+    reloadAll,
   } = useWorkspaceStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -61,6 +63,17 @@ export function AppShell({ children }: AppShellProps) {
   const [updateState, setUpdateState] = useState<UpdateState>({ status: 'idle', version: null });
   const [autostartEnabled, setAutostartEnabledState] = useState<boolean | null>(null);
   const [autostartSaving, setAutostartSaving] = useState(false);
+  const [reloading, setReloading] = useState(false);
+
+  const handleReload = async () => {
+    if (reloading) return;
+    setReloading(true);
+    try {
+      await reloadAll();
+    } finally {
+      setReloading(false);
+    }
+  };
 
   const railRef = useRef<HTMLElement | null>(null);
 
@@ -219,6 +232,15 @@ export function AppShell({ children }: AppShellProps) {
           </button>
           <button
             type="button"
+            title="Tải lại dữ liệu"
+            disabled={reloading}
+            onClick={() => void handleReload()}
+            className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-4 w-4 ${reloading ? 'animate-spin text-indigo-600' : ''}`} />
+          </button>
+          <button
+            type="button"
             title="Thông báo"
             onClick={() => handleNavClick('notifications')}
             className="relative rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
@@ -354,6 +376,24 @@ export function AppShell({ children }: AppShellProps) {
           <div className="group relative flex items-center justify-center">
             <button
               type="button"
+              aria-label="Tải lại dữ liệu"
+              disabled={reloading}
+              onClick={() => {
+                setOpenMenu(null);
+                void handleReload();
+              }}
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 transition hover:bg-white hover:text-indigo-600 hover:shadow-[0_1px_2px_rgba(15,23,42,0.06)] disabled:opacity-60"
+            >
+              <RefreshCw className={`h-[18px] w-[18px] ${reloading ? 'animate-spin text-indigo-600' : ''}`} />
+            </button>
+            <div className="pointer-events-none absolute left-[54px] z-40 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100">
+              Tải lại dữ liệu
+            </div>
+          </div>
+
+          <div className="group relative flex items-center justify-center">
+            <button
+              type="button"
               aria-label="Tìm nhanh (⌘K)"
               onClick={() => {
                 setOpenMenu(null);
@@ -398,7 +438,7 @@ export function AppShell({ children }: AppShellProps) {
                     className="h-6 w-auto max-w-[140px] object-contain object-left"
                   />
                   <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-                    Alo
+                    Discussing
                   </span>
                 </div>
 

@@ -62,6 +62,7 @@ interface WorkspaceState {
 
   reset: () => void;
   bootstrap: () => Promise<void>;
+  reloadAll: () => Promise<void>;
   refreshProjects: () => Promise<void>;
   refreshUsers: () => Promise<void>;
   refreshAnalytics: () => Promise<void>;
@@ -165,6 +166,22 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         error: err instanceof Error ? err.message : 'Không thể tải dữ liệu workspace',
       });
     }
+  },
+
+  reloadAll: async () => {
+    const socket = connectSocket();
+    if (!socket.connected) {
+      socket.connect();
+    }
+    await get().bootstrap();
+    const { selectedConversationId, selectedProjectId } = get();
+    if (selectedConversationId) {
+      await get().loadMessages(selectedConversationId).catch(() => {});
+    }
+    if (selectedProjectId) {
+      await get().loadProjectDetail(selectedProjectId).catch(() => {});
+    }
+    set((state) => ({ dailyReportRefreshTick: state.dailyReportRefreshTick + 1 }));
   },
 
   refreshProjects: async () => {
