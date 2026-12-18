@@ -1,17 +1,35 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import type { Prisma } from '@prisma/client';
+import { env } from '../config/env.js';
 import { prisma } from '../config/prisma.js';
-import type { AuthUser } from '../middleware/auth.js';
+import { HttpError, type AuthUser } from '../middleware/auth.js';
+import { SAFE_IMAGE_EXTENSIONS, uploadDir } from '../middleware/upload.js';
 import { emitToRoom } from '../socket/emitter.js';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+export interface DailyReportAttachment {
+  id: string;
+  fileName: string;
+  fileType: 'image' | 'file';
+  fileSize: number;
+  url: string;
+}
 
 export function getVietnamDateKey(now: Date = new Date()): string {
   return new Date(now.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-function getVietnamDayBounds(dateKey: string): { start: Date; end: Date } {
-  const start = new Date(`${dateKey}T00:00:00.000+07:00`);
-  const end = new Date(`${dateKey}T23:59:59.999+07:00`);
-  return { start, end };
+function getVietnamTimeLabel(now: Date = new Date()): string {
+  return new Date(now.getTime() + VN_OFFSET_MS).toISOString().slice(11, 16);
+}
+
+function formatVnDate(dateKey: string): string {
+  const [y, m, d] = dateKey.split('-');
+  if (!y || !m || !d) return dateKey;
+  return `${d}/${m}/${y}`;
 }
 
 const reportInclude = {
@@ -26,79 +44,36 @@ const reportInclude = {
   },
 } as const;
 
+function normalizeAttachments(raw: unknown): DailyReportAttachment[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is DailyReportAttachment => {
+      if (!item || typeof item !== 'object') return false;
+      const obj = item as Record<string, unknown>;
+      return (
+        typeof obj.id === 'string' &&
+        typeof obj.fileName === 'string' &&
+        (obj.fileType === 'image' || obj.fileType === 'file') &&
+        typeof obj.url === 'string'
+      );
+    })
+    .map((item) => ({
+      id: item.id,
+      fileName: item.fileName,
+      fileType: item.fileType,
+      fileSize: typeof item.fileSize === 'number' ? item.fileSize : 0,
+      url: item.url,
+    }));
+}
+
+function serializeReport<T extends { attachments: unknown }>(report: T) {
+  return {
+    ...report,
+    attachments: normalizeAttachments(report.attachments),
+  };
+}
+
 export class DailyReportService {
-  async getAutoDraft(user: AuthUser, dateKey?: string) {
-    const targetDate = dateKey || getVietnamDateKey();
-    const { start, end } = getVietnamDayBounds(targetDate);
-
-    const [tasks, existingReport] = await Promise.all([
-      prisma.task.findMany({
-        where: {
-          assignees: { some: { userId: user.id } },
-          ...(user.systemRole !== 'boss'
-            ? { project: { members: { some: { userId: user.id } } } }
-            : {}),
-        },
-        include: {
-          project: { select: { id: true, code: true, name: true } },
-        },
-        orderBy: [{ updatedAt: 'desc' }],
-        take: 100,
-      }),
-      prisma.dailyReport.findUnique({
-        where: { userId_reportDate: { userId: user.id, reportDate: targetDate } },
-        include: reportInclude,
-      }),
-    ]);
-
-    const updatedToday = tasks.filter(
-      (t) => t.updatedAt >= start && t.updatedAt <= end,
-    );
-    const doneOrUpdatedToday = updatedToday.filter(
-      (t) => t.status === 'done' || t.status === 'review' || t.progressPercent > 0,
-    );
-    const inProgressTasks = tasks.filter(
-      (t) => t.status === 'in_progress' || t.status === 'review',
-    );
-    const upcomingTasks = tasks.filter(
-      (t) => t.status === 'todo' || t.status === 'in_progress',
-    );
-
-    const completedLines: string[] = [];
-    const seenCompleted = new Set<string>();
-    for (const t of [...doneOrUpdatedToday, ...inProgressTasks]) {
-      if (seenCompleted.has(t.id)) continue;
-      seenCompleted.add(t.id);
-      const statusLabel =
-        t.status === 'done'
-          ? 'Hoàn thành 100%'
-          : t.status === 'review'
-            ? `Chờ review (${t.progressPercent}%)`
-            : `Đang làm (${t.progressPercent}%)`;
-      completedLines.push(`- [${t.project.code}] ${t.title} — ${statusLabel}`);
-      if (completedLines.length >= 12) break;
-    }
-
-    const nextLines: string[] = [];
-    for (const t of upcomingTasks) {
-      if (t.status === 'done') continue;
-      nextLines.push(`- [${t.project.code}] ${t.title} (${t.progressPercent}%)`);
-      if (nextLines.length >= 8) break;
-    }
-
-    return {
-      reportDate: targetDate,
-      existingReport,
-      suggestedCompletedWork: completedLines.join('\n'),
-      suggestedNextPlan: nextLines.join('\n'),
-      summary: {
-        updatedTodayCount: updatedToday.length,
-        doneTodayCount: updatedToday.filter((t) => t.status === 'done').length,
-        openCount: tasks.filter((t) => t.status !== 'done').length,
-      },
-    };
-  }
-
   async listReports(user: AuthUser, filters: { date?: string; userId?: string }) {
     const targetDate = filters.date || getVietnamDateKey();
 
@@ -116,7 +91,7 @@ export class DailyReportService {
           where: { userId: user.id },
           include: reportInclude,
           orderBy: [{ reportDate: 'desc' }],
-          take: 30,
+          take: 45,
         }),
         prisma.user.findMany({
           where: { isActive: true, systemRole: 'staff' },
@@ -131,13 +106,14 @@ export class DailyReportService {
         }),
       ]);
 
-      const submittedIds = new Set(reports.map((r) => r.userId));
+      const serializedReports = reports.map(serializeReport);
+      const submittedIds = new Set(serializedReports.map((r) => r.userId));
       const missingStaff = activeStaff.filter((staff) => !submittedIds.has(staff.id));
 
       return {
         reportDate: targetDate,
-        reports,
-        myHistory,
+        reports: serializedReports,
+        myHistory: myHistory.map(serializeReport),
         stats: {
           totalStaff: activeStaff.length,
           submittedStaffCount: activeStaff.length - missingStaff.length,
@@ -161,9 +137,50 @@ export class DailyReportService {
 
     return {
       reportDate: targetDate,
-      reports,
-      myHistory,
+      reports: reports.map(serializeReport),
+      myHistory: myHistory.map(serializeReport),
       stats: null,
+    };
+  }
+
+  async uploadAttachment(user: AuthUser, file: Express.Multer.File): Promise<DailyReportAttachment> {
+    const ext = path.extname(file.filename).toLowerCase();
+    const isImage = SAFE_IMAGE_EXTENSIONS.has(ext);
+    const ownerPrefix = user.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 12);
+    const taggedFilename = `dr-${ownerPrefix}-${file.filename}`;
+    const oldPath = path.join(uploadDir, file.filename);
+    const newPath = path.join(uploadDir, taggedFilename);
+    await fs.promises.rename(oldPath, newPath);
+
+    return {
+      id: crypto.randomUUID(),
+      fileName: file.originalname,
+      fileType: isImage ? 'image' : 'file',
+      fileSize: file.size,
+      url: `${env.publicBaseUrl}/api/daily-reports/attachments/${taggedFilename}`,
+    };
+  }
+
+  async getAttachmentFile(user: AuthUser, filename: string) {
+    if (!filename || path.basename(filename) !== filename || !filename.startsWith('dr-')) {
+      throw new HttpError(400, 'Tên tệp không hợp lệ');
+    }
+
+    const ownerPrefix = user.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 12);
+    const isOwnerFile = filename.startsWith(`dr-${ownerPrefix}-`);
+    if (user.systemRole !== 'boss' && !isOwnerFile) {
+      throw new HttpError(403, 'Bạn không có quyền xem tệp báo cáo này');
+    }
+
+    const filePath = path.join(uploadDir, filename);
+    if (!fs.existsSync(filePath)) {
+      throw new HttpError(410, 'Tệp đã hết hạn hoặc không còn trên máy chủ');
+    }
+
+    const ext = path.extname(filename).toLowerCase();
+    return {
+      filePath,
+      isSafeImage: SAFE_IMAGE_EXTENSIONS.has(ext),
     };
   }
 
@@ -174,6 +191,7 @@ export class DailyReportService {
       completedWork: string;
       nextPlan?: string;
       blockers?: string;
+      attachments?: DailyReportAttachment[];
     },
   ) {
     const reportDate = input.reportDate || getVietnamDateKey();
@@ -181,6 +199,9 @@ export class DailyReportService {
       where: { userId_reportDate: { userId: user.id, reportDate } },
       select: { id: true },
     });
+
+    const attachments = normalizeAttachments(input.attachments ?? []).slice(0, 15);
+    const attachmentsJson = attachments as unknown as Prisma.InputJsonValue;
 
     const saved = await prisma.dailyReport.upsert({
       where: { userId_reportDate: { userId: user.id, reportDate } },
@@ -190,42 +211,48 @@ export class DailyReportService {
         completedWork: input.completedWork.trim(),
         nextPlan: (input.nextPlan ?? '').trim(),
         blockers: (input.blockers ?? '').trim(),
+        attachments: attachmentsJson,
       },
       update: {
         completedWork: input.completedWork.trim(),
         nextPlan: (input.nextPlan ?? '').trim(),
         blockers: (input.blockers ?? '').trim(),
+        attachments: attachmentsJson,
       },
       include: reportInclude,
     });
 
-    if (user.systemRole !== 'boss') {
-      const bosses = await prisma.user.findMany({
-        where: { systemRole: 'boss', isActive: true },
-        select: { id: true },
-      });
+    const serialized = serializeReport(saved);
+    const bosses = await prisma.user.findMany({
+      where: { systemRole: 'boss', isActive: true, id: { not: user.id } },
+      select: { id: true },
+    });
 
-      await Promise.all(
-        bosses.map(async (boss) => {
-          emitToRoom(`user:${boss.id}`, 'daily_report_submitted', { report: saved });
-          if (!existing) {
-            const firstLine = saved.completedWork.split('\n')[0]?.slice(0, 120) ?? '';
-            const notification = await prisma.notification.create({
-              data: {
-                userId: boss.id,
-                type: 'daily_digest',
-                title: `${saved.user.fullName} đã nộp báo cáo ngày ${reportDate}`,
-                body: firstLine || 'Bấm để xem chi tiết báo cáo công việc.',
-                referenceType: 'task',
-                referenceId: 'daily-reports',
-              },
-            });
-            emitToRoom(`user:${boss.id}`, 'progress_reminder', notification);
-          }
-        }),
-      );
-    }
+    const timeLabel = getVietnamTimeLabel(saved.updatedAt);
+    const dateLabel = formatVnDate(reportDate);
+    const actionLabel = existing ? 'đã cập nhật báo cáo' : 'đã gửi báo cáo';
+    const firstLine = serialized.completedWork.split('\n')[0]?.slice(0, 110) ?? '';
+    const attachSuffix =
+      attachments.length > 0 ? ` · ${attachments.length} tệp đính kèm` : '';
+    const body = `${firstLine || 'Xem chi tiết báo cáo công việc'}${attachSuffix}`;
 
-    return saved;
+    await Promise.all(
+      bosses.map(async (boss) => {
+        emitToRoom(`user:${boss.id}`, 'daily_report_submitted', { report: serialized });
+        const notification = await prisma.notification.create({
+          data: {
+            userId: boss.id,
+            type: 'daily_digest',
+            title: `${serialized.user.fullName} ${actionLabel} ngày ${dateLabel} (${timeLabel})`,
+            body,
+            referenceType: 'task',
+            referenceId: 'daily-reports',
+          },
+        });
+        emitToRoom(`user:${boss.id}`, 'progress_reminder', notification);
+      }),
+    );
+
+    return serialized;
   }
 }

@@ -293,6 +293,7 @@ model DailyReport {
   completedWork String   @map("completed_work")
   nextPlan      String   @default("") @map("next_plan")
   blockers      String   @default("")
+  attachments   Json     @default("[]")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 

@@ -1,14 +1,32 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type FormEvent,
+} from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
+  Bell,
   Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
   Clock,
-  Save,
-  Sparkles,
+  Download,
+  FileText,
+  Image as ImageIcon,
+  Paperclip,
+  Send,
+  Target,
+  Trash2,
+  Upload,
+  User as UserIcon,
   Users,
 } from 'lucide-react';
 import { api } from '../api/client';
@@ -16,7 +34,13 @@ import { useAuthStore } from '../stores/auth.store';
 import { useWorkspaceStore } from '../stores/workspace.store';
 import { isBoss } from '../lib/permissions';
 import { getInitials } from '../lib/workspace';
-import type { DailyReport, DailyReportDraft, DailyReportListResponse } from '../types/domain';
+import { downloadAndOpenAttachment, resizeImageIfNeeded } from '../lib/local-files';
+import { ChatImagePreview, ImageLightboxModal } from '../components/ChatImagePreview';
+import type {
+  DailyReport,
+  DailyReportAttachment,
+  DailyReportListResponse,
+} from '../types/domain';
 
 function getTodayDateString(): string {
   const now = new Date();
@@ -47,15 +71,40 @@ function formatDisplayDate(dateStr: string): string {
   });
 }
 
-function formatUpdatedTime(iso: string): string {
+function formatShortDate(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-');
+  if (!y || !m || !d) return dateStr;
+  return `${d}/${m}/${y}`;
+}
+
+function formatDateTimeFull(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
+function formatTimeOnly(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 }
 
+function formatFileSize(bytes: number): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export function DailyReportsPage() {
   const { user } = useAuthStore();
-  const { myTasks, dailyReportRefreshTick } = useWorkspaceStore();
+  const { dailyReportRefreshTick } = useWorkspaceStore();
   const bossUser = isBoss(user);
 
   const today = getTodayDateString();
@@ -64,111 +113,160 @@ export function DailyReportsPage() {
   const [staffFilter, setStaffFilter] = useState<string>('all');
 
   const [listData, setListData] = useState<DailyReportListResponse | null>(null);
-  const [draftData, setDraftData] = useState<DailyReportDraft | null>(null);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
   const [completedWork, setCompletedWork] = useState('');
   const [nextPlan, setNextPlan] = useState('');
   const [blockers, setBlockers] = useState('');
+  const [attachments, setAttachments] = useState<DailyReportAttachment[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{ src: string; item: DailyReportAttachment } | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setApiError(null);
     try {
-      const [reportsRes, draftRes] = await Promise.all([
-        api.listDailyReports({ date: selectedDate }),
-        api.getDailyReportDraft(selectedDate),
-      ]);
-      setListData(reportsRes);
-      setDraftData(draftRes);
+      const res = await api.listDailyReports({ date: selectedDate });
+      setListData(res);
 
-      if (draftRes.existingReport) {
-        setCompletedWork(draftRes.existingReport.completedWork);
-        setNextPlan(draftRes.existingReport.nextPlan);
-        setBlockers(draftRes.existingReport.blockers);
+      const myExisting =
+        res.myHistory.find((r) => r.reportDate === selectedDate) ??
+        res.reports.find((r) => r.userId === user?.id && r.reportDate === selectedDate) ??
+        null;
+
+      if (myExisting) {
+        setCompletedWork(myExisting.completedWork);
+        setNextPlan(myExisting.nextPlan);
+        setBlockers(myExisting.blockers);
+        setAttachments(myExisting.attachments ?? []);
       } else {
         setCompletedWork('');
         setNextPlan('');
         setBlockers('');
+        setAttachments([]);
       }
     } catch (err) {
       setApiError(
         err instanceof Error
           ? err.message
-          : 'Không tải được dữ liệu báo cáo ngày. Hãy chắc chắn backend đã cập nhật bản mới nhất.',
+          : 'Không tải được dữ liệu báo cáo ngày.',
       );
     } finally {
       setLoading(false);
     }
-  }, [selectedDate]);
+  }, [selectedDate, user?.id]);
 
   useEffect(() => {
     void loadData();
   }, [loadData, dailyReportRefreshTick]);
 
-  const handleAutoFill = () => {
+  const uploadFiles = async (files: File[]) => {
+    if (files.length === 0 || uploading) return;
+    setUploading(true);
+    setApiError(null);
     setSaveMessage(null);
-    if (draftData && (draftData.suggestedCompletedWork || draftData.suggestedNextPlan)) {
-      if (draftData.suggestedCompletedWork) {
-        setCompletedWork(draftData.suggestedCompletedWork);
+    try {
+      const uploaded: DailyReportAttachment[] = [];
+      for (const rawFile of files) {
+        if (attachments.length + uploaded.length >= 15) break;
+        const prepared = await resizeImageIfNeeded(rawFile);
+        const item = await api.uploadDailyReportAttachment(prepared);
+        uploaded.push(item);
       }
-      if (draftData.suggestedNextPlan) {
-        setNextPlan(draftData.suggestedNextPlan);
+      if (uploaded.length > 0) {
+        setAttachments((prev) => [...prev, ...uploaded]);
       }
-      return;
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Không thể tải tệp đính kèm');
+    } finally {
+      setUploading(false);
     }
+  };
 
-    // Fallback from local store tasks if backend draft is empty/unavailable
-    const completedLines = myTasks
-      .filter((t) => t.status === 'done' || t.status === 'review' || t.progressPercent > 0)
-      .slice(0, 10)
-      .map((t) => {
-        const prefix = t.projectCode ? `[${t.projectCode}] ` : '';
-        const statusText =
-          t.status === 'done'
-            ? 'Hoàn thành 100%'
-            : t.status === 'review'
-              ? `Chờ review (${t.progressPercent}%)`
-              : `Đang làm (${t.progressPercent}%)`;
-        return `- ${prefix}${t.title} — ${statusText}`;
-      });
+  const handleDropFiles = (e: DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOver(false);
+    const files = Array.from(e.dataTransfer.files ?? []);
+    if (files.length > 0) void uploadFiles(files);
+  };
 
-    const nextLines = myTasks
-      .filter((t) => t.status === 'todo' || t.status === 'in_progress')
-      .slice(0, 8)
-      .map((t) => {
-        const prefix = t.projectCode ? `[${t.projectCode}] ` : '';
-        return `- ${prefix}${t.title} (${t.progressPercent}%)`;
-      });
+  const handlePaste = (e: ClipboardEvent<HTMLFormElement>) => {
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const fileItems = items.filter((it) => it.kind === 'file');
+    if (fileItems.length === 0) return;
+    e.preventDefault();
+    const files: File[] = [];
+    for (const item of fileItems) {
+      const raw = item.getAsFile();
+      if (!raw) continue;
+      const mimeExtMap: Record<string, string> = {
+        'image/png': '.png',
+        'image/jpeg': '.jpg',
+        'image/gif': '.gif',
+        'image/webp': '.webp',
+      };
+      const hasExt = /\.[a-z0-9]+$/i.test(raw.name);
+      const ext = mimeExtMap[raw.type] ?? '.png';
+      const fileName =
+        raw.name && raw.name !== 'image.png' && hasExt
+          ? raw.name
+          : `bao-cao-${Date.now()}${ext}`;
+      files.push(new File([raw], fileName, { type: raw.type || 'image/png' }));
+    }
+    if (files.length > 0) void uploadFiles(files);
+  };
 
-    if (completedLines.length > 0) setCompletedWork(completedLines.join('\n'));
-    if (nextLines.length > 0) setNextPlan(nextLines.join('\n'));
+  const handleRemoveAttachment = (id: string) => {
+    setAttachments((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handleOpenFile = async (item: DailyReportAttachment) => {
+    setApiError(null);
+    try {
+      await downloadAndOpenAttachment(item.id, item.url, 'BaoCaoNgay', item.fileName);
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Không thể mở tệp đính kèm');
+    }
   };
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
-    if (!completedWork.trim()) return;
+    if (!completedWork.trim() || saving) return;
     setSaving(true);
     setSaveMessage(null);
     setApiError(null);
     try {
-      await api.upsertDailyReport({
+      const saved = await api.upsertDailyReport({
         reportDate: selectedDate,
         completedWork: completedWork.trim(),
         nextPlan: nextPlan.trim(),
         blockers: blockers.trim(),
+        attachments,
       });
-      setSaveMessage('Đã lưu báo cáo ngày thành công.');
+      setSaveMessage(`Đã gửi báo cáo lúc ${formatTimeOnly(saved.updatedAt)} — đã thông báo tới Boss/Admin.`);
       await loadData();
     } catch (err) {
-      setApiError(err instanceof Error ? err.message : 'Không thể lưu báo cáo');
+      setApiError(err instanceof Error ? err.message : 'Không thể gửi báo cáo');
     } finally {
       setSaving(false);
     }
   };
+
+  const myHistory: DailyReport[] = listData?.myHistory ?? [];
+  const existingForSelectedDate = useMemo(
+    () =>
+      myHistory.find((r) => r.reportDate === selectedDate) ??
+      listData?.reports.find((r) => r.userId === user?.id && r.reportDate === selectedDate) ??
+      null,
+    [myHistory, listData?.reports, selectedDate, user?.id],
+  );
 
   const teamReports = useMemo(() => {
     const rows = listData?.reports ?? [];
@@ -176,96 +274,20 @@ export function DailyReportsPage() {
     return rows.filter((r) => r.userId === staffFilter);
   }, [listData, staffFilter]);
 
-  const myHistory: DailyReport[] = listData?.myHistory ?? [];
-  const existingForSelectedDate = draftData?.existingReport ?? null;
+  const imageAttachments = attachments.filter((a) => a.fileType === 'image');
+  const fileAttachments = attachments.filter((a) => a.fileType !== 'image');
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-slate-50">
-      <header className="shrink-0 border-b border-slate-200 bg-white px-6 py-4">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-              <ClipboardList className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-[18px] font-semibold text-slate-900">Báo cáo công việc hằng ngày</h1>
-              <p className="text-[12.5px] text-slate-500 capitalize">
-                {formatDisplayDate(selectedDate)}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {bossUser && (
-              <div className="flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('team')}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition ${
-                    activeTab === 'team'
-                      ? 'bg-white text-indigo-700 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Users className="h-3.5 w-3.5" />
-                  Báo cáo nhóm
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('mine')}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition ${
-                    activeTab === 'mine'
-                      ? 'bg-white text-indigo-700 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <ClipboardList className="h-3.5 w-3.5" />
-                  Báo cáo của tôi
-                </button>
-              </div>
-            )}
-
-            <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
-              <button
-                type="button"
-                title="Ngày trước"
-                onClick={() => {
-                  setSaveMessage(null);
-                  setSelectedDate((prev) => shiftDateString(prev, -1));
-                }}
-                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <div className="relative flex items-center px-1.5">
-                <Calendar className="mr-1.5 h-3.5 w-3.5 text-slate-400" />
-                <input
-                  type="date"
-                  value={selectedDate}
-                  max={today}
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      setSaveMessage(null);
-                      setSelectedDate(e.target.value);
-                    }
-                  }}
-                  className="bg-transparent text-[13px] font-medium text-slate-700 outline-none"
-                />
-              </div>
-              <button
-                type="button"
-                title="Ngày sau"
-                disabled={selectedDate >= today}
-                onClick={() => {
-                  setSaveMessage(null);
-                  setSelectedDate((prev) => shiftDateString(prev, 1));
-                }}
-                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-35"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-
+    <div className="flex h-full overflow-hidden bg-slate-50">
+      {/* Left column: History (Staff) or Team Status Roster (Boss) */}
+      <aside className="hidden w-72 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
+        <div className="border-b border-slate-200 px-4 py-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[14px] font-semibold text-slate-900">
+              {activeTab === 'team' && bossUser
+                ? `Tình trạng nộp (${listData?.stats?.submittedStaffCount ?? 0}/${listData?.stats?.totalStaff ?? 0})`
+                : `Lịch sử báo cáo (${myHistory.length})`}
+            </h2>
             {selectedDate !== today && (
               <button
                 type="button"
@@ -273,336 +295,692 @@ export function DailyReportsPage() {
                   setSaveMessage(null);
                   setSelectedDate(today);
                 }}
-                className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[12.5px] font-medium text-indigo-700 hover:bg-indigo-100"
+                className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
               >
                 Hôm nay
               </button>
             )}
           </div>
+          <p className="mt-0.5 text-[11.5px] text-slate-400">
+            {activeTab === 'team' && bossUser
+              ? `Ngày ${formatShortDate(selectedDate)}`
+              : 'Chọn ngày để xem hoặc chỉnh sửa'}
+          </p>
         </div>
-      </header>
 
-      <div className="flex-1 overflow-y-auto px-6 py-5">
-        <div className="mx-auto max-w-6xl">
-          {apiError && (
-            <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-              <div>
-                <div className="font-semibold">Chưa kết nối được API báo cáo ngày</div>
-                <div className="mt-0.5 text-amber-700">{apiError}</div>
-              </div>
-            </div>
-          )}
-
+        <div className="flex-1 overflow-y-auto p-2.5">
           {activeTab === 'team' && bossUser ? (
-            <div className="space-y-4">
-              {listData?.stats && (
-                <div className="grid gap-3 md:grid-cols-3">
-                  <div className="rounded-xl border border-slate-200 bg-white p-4">
-                    <div className="text-[12px] font-medium text-slate-500">Đã nộp báo cáo</div>
-                    <div className="mt-1 flex items-baseline gap-1.5">
-                      <span className="text-[24px] font-bold text-emerald-600 tabular-nums">
-                        {listData.stats.submittedStaffCount}
-                      </span>
-                      <span className="text-[13px] text-slate-400">
-                        / {listData.stats.totalStaff} nhân viên
-                      </span>
-                    </div>
-                  </div>
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => setStaffFilter('all')}
+                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] font-medium transition ${
+                  staffFilter === 'all'
+                    ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200/80'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <span>Tất cả báo cáo</span>
+                <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200 tabular-nums">
+                  {listData?.reports.length ?? 0}
+                </span>
+              </button>
 
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 md:col-span-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12px] font-medium text-slate-500">
-                        Chưa nộp báo cáo ({listData.stats.missingStaff.length})
-                      </span>
-                      {listData.stats.missingStaff.length === 0 && (
-                        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-emerald-600">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Đầy đủ 100%
-                        </span>
-                      )}
-                    </div>
-                    {listData.stats.missingStaff.length > 0 ? (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {listData.stats.missingStaff.map((staff) => (
-                          <span
-                            key={staff.id}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[12px] font-medium text-amber-800"
-                          >
-                            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                            {staff.fullName}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="mt-1.5 text-[13px] text-slate-400">
-                        Tất cả nhân sự đang hoạt động đã gửi báo cáo cho ngày này.
-                      </p>
-                    )}
+              {(listData?.reports ?? []).length > 0 && (
+                <div>
+                  <div className="mb-1.5 px-2 text-[10.5px] font-semibold uppercase tracking-wider text-emerald-600">
+                    Đã báo cáo ({listData?.reports.length ?? 0})
+                  </div>
+                  <div className="space-y-1">
+                    {(listData?.reports ?? []).map((r) => {
+                      const active = staffFilter === r.userId;
+                      return (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => setStaffFilter(r.userId)}
+                          className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${
+                            active
+                              ? 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200/80'
+                              : 'hover:bg-slate-100'
+                          }`}
+                        >
+                          <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[10px] font-bold text-emerald-700">
+                            {getInitials(r.user.fullName)}
+                            <span className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-white bg-emerald-500" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[12.5px] font-semibold text-slate-800">
+                              {r.user.fullName}
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                              <span>{formatTimeOnly(r.updatedAt)}</span>
+                              {r.attachments.length > 0 && (
+                                <>
+                                  <span>·</span>
+                                  <span className="inline-flex items-center gap-0.5 text-indigo-600">
+                                    <Paperclip className="h-2.5 w-2.5" />
+                                    {r.attachments.length}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-[14px] font-semibold text-slate-800">
-                  Danh sách báo cáo ({teamReports.length})
-                </h2>
-                <div className="flex flex-wrap items-center gap-1.5">
+              {(listData?.stats?.missingStaff ?? []).length > 0 && (
+                <div>
+                  <div className="mb-1.5 px-2 text-[10.5px] font-semibold uppercase tracking-wider text-amber-600">
+                    Chưa báo cáo ({listData?.stats?.missingStaff.length})
+                  </div>
+                  <div className="space-y-1">
+                    {(listData?.stats?.missingStaff ?? []).map((staff) => (
+                      <div
+                        key={staff.id}
+                        className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-slate-500"
+                      >
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-50 text-[10px] font-semibold text-amber-700">
+                          {getInitials(staff.fullName)}
+                        </div>
+                        <div className="min-w-0 flex-1 truncate text-[12.5px]">{staff.fullName}</div>
+                        <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : myHistory.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                <ClipboardList className="h-5 w-5" />
+              </div>
+              <p className="mt-2.5 text-[13px] font-medium text-slate-600">Chưa có lịch sử</p>
+              <p className="mt-0.5 text-[11.5px] text-slate-400">
+                Báo cáo đã gửi sẽ lưu theo ngày tại đây.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {myHistory.map((item) => {
+                const active = item.reportDate === selectedDate;
+                return (
                   <button
+                    key={item.id}
                     type="button"
-                    onClick={() => setStaffFilter('all')}
-                    className={`rounded-lg px-2.5 py-1 text-[12px] font-medium transition ${
-                      staffFilter === 'all'
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+                    onClick={() => {
+                      setSaveMessage(null);
+                      setSelectedDate(item.reportDate);
+                    }}
+                    className={`w-full rounded-xl border p-3 text-left transition ${
+                      active
+                        ? 'border-indigo-300 bg-indigo-50/70 shadow-[0_1px_2px_rgba(79,70,229,0.08)]'
+                        : 'border-slate-100 bg-slate-50/60 hover:border-slate-200 hover:bg-slate-100/70'
                     }`}
                   >
-                    Tất cả
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-[12.5px] font-semibold ${
+                          active ? 'text-indigo-700' : 'text-slate-800'
+                        }`}
+                      >
+                        {formatShortDate(item.reportDate)}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                        <Clock className="h-3 w-3" />
+                        {formatTimeOnly(item.updatedAt)}
+                      </span>
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-slate-600">
+                      {item.completedWork}
+                    </p>
+                    {item.attachments.length > 0 && (
+                      <div className="mt-1.5 inline-flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-[10.5px] font-medium text-indigo-600 ring-1 ring-slate-200/80">
+                        <Paperclip className="h-2.5 w-2.5" />
+                        {item.attachments.length} tệp đính kèm
+                      </div>
+                    )}
                   </button>
-                  {(listData?.reports ?? []).map((r) => (
-                    <button
-                      key={r.userId}
-                      type="button"
-                      onClick={() => setStaffFilter(r.userId)}
-                      className={`rounded-lg px-2.5 py-1 text-[12px] font-medium transition ${
-                        staffFilter === r.userId
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      {r.user.fullName}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </aside>
 
-              {loading && !listData ? (
-                <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-[13px] text-slate-400">
+      {/* Main area */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="shrink-0 border-b border-slate-200 bg-white px-5 py-3.5 sm:px-6">
+          <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+                <ClipboardList className="h-[18px] w-[18px]" />
+              </div>
+              <div>
+                <h1 className="text-[16.5px] font-semibold text-slate-900">
+                  Báo cáo công việc hằng ngày
+                </h1>
+                <p className="text-[12px] capitalize text-slate-500">
+                  {formatDisplayDate(selectedDate)}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {bossUser && (
+                <div className="flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('team')}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition ${
+                      activeTab === 'team'
+                        ? 'bg-white text-indigo-700 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    Báo cáo nhóm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('mine')}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition ${
+                      activeTab === 'mine'
+                        ? 'bg-white text-indigo-700 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <ClipboardList className="h-3.5 w-3.5" />
+                    Báo cáo của tôi
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
+                <button
+                  type="button"
+                  title="Ngày trước"
+                  onClick={() => {
+                    setSaveMessage(null);
+                    setSelectedDate((prev) => shiftDateString(prev, -1));
+                  }}
+                  className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <div className="flex items-center px-1.5">
+                  <Calendar className="mr-1.5 h-3.5 w-3.5 text-slate-400" />
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    max={today}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        setSaveMessage(null);
+                        setSelectedDate(e.target.value);
+                      }
+                    }}
+                    className="bg-transparent text-[13px] font-medium text-slate-700 outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  title="Ngày sau"
+                  disabled={selectedDate >= today}
+                  onClick={() => {
+                    setSaveMessage(null);
+                    setSelectedDate((prev) => shiftDateString(prev, 1));
+                  }}
+                  className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-35"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+          <div className="mx-auto max-w-4xl space-y-4">
+            {apiError && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <div>{apiError}</div>
+              </div>
+            )}
+
+            {activeTab === 'team' && bossUser ? (
+              loading && !listData ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-[13px] text-slate-400">
                   Đang tải báo cáo...
                 </div>
               ) : teamReports.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-14 text-center">
-                  <ClipboardList className="mx-auto h-9 w-9 text-slate-300" />
-                  <p className="mt-2.5 text-[15px] font-semibold text-slate-700">
-                    Chưa có báo cáo nào cho ngày {selectedDate}
+                <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-16 text-center">
+                  <ClipboardList className="mx-auto h-10 w-10 text-slate-300" />
+                  <p className="mt-3 text-[15px] font-semibold text-slate-700">
+                    Chưa có báo cáo nào cho ngày {formatShortDate(selectedDate)}
                   </p>
                   <p className="mt-1 text-[13px] text-slate-400">
-                    Nhân sự sẽ được nhắc tự động lúc 17:00 hằng ngày.
+                    Khi nhân sự gửi báo cáo, bạn sẽ nhận được thông báo ngay lập tức.
                   </p>
                 </div>
               ) : (
-                <div className="grid gap-4 lg:grid-cols-2">
-                  {teamReports.map((report) => (
-                    <article
-                      key={report.id}
-                      className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
-                    >
-                      <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[12px] font-semibold text-indigo-700">
-                            {getInitials(report.user.fullName)}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="truncate text-[14px] font-semibold text-slate-900">
-                              {report.user.fullName}
+                <div className="space-y-4">
+                  {teamReports.map((report) => {
+                    const imgs = report.attachments.filter((a) => a.fileType === 'image');
+                    const files = report.attachments.filter((a) => a.fileType !== 'image');
+                    return (
+                      <article
+                        key={report.id}
+                        className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]"
+                      >
+                        {/* Author + Date + Time header */}
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-5 py-3.5">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-[12px] font-semibold text-white">
+                              {getInitials(report.user.fullName)}
                             </div>
-                            <div className="text-[11.5px] text-slate-400">{report.user.email}</div>
+                            <div className="min-w-0">
+                              <div className="truncate text-[14px] font-semibold text-slate-900">
+                                {report.user.fullName}
+                              </div>
+                              <div className="truncate text-[12px] text-slate-500">
+                                {report.user.email}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 font-medium text-slate-600 ring-1 ring-slate-200">
+                              <Calendar className="h-3 w-3 text-slate-400" />
+                              Ngày {formatShortDate(report.reportDate)}
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
+                              <Clock className="h-3 w-3" />
+                              Nộp lúc {formatDateTimeFull(report.updatedAt)}
+                            </span>
                           </div>
                         </div>
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
-                          <Clock className="h-3 w-3" />
-                          {formatUpdatedTime(report.updatedAt)}
-                        </span>
-                      </div>
 
-                      <div className="mt-3 space-y-3 text-[13px]">
-                        <div>
-                          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                            Đã làm hôm nay
+                        <div className="space-y-4 p-5">
+                          <div>
+                            <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-slate-700">
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                              Công việc đã thực hiện
+                            </div>
+                            <div className="whitespace-pre-wrap rounded-xl border border-slate-100 bg-slate-50/80 px-4 py-3 text-[13.5px] leading-relaxed text-slate-800">
+                              {report.completedWork}
+                            </div>
                           </div>
-                          <div className="whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 leading-relaxed text-slate-800">
-                            {report.completedWork}
-                          </div>
+
+                          {(report.nextPlan.trim() || report.blockers.trim()) && (
+                            <div className="grid gap-3 md:grid-cols-2">
+                              {report.nextPlan.trim() && (
+                                <div>
+                                  <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-slate-700">
+                                    <Target className="h-3.5 w-3.5 text-indigo-600" />
+                                    Kế hoạch tiếp theo
+                                  </div>
+                                  <div className="whitespace-pre-wrap rounded-xl border border-indigo-100 bg-indigo-50/40 px-3.5 py-2.5 text-[13px] leading-relaxed text-slate-700">
+                                    {report.nextPlan}
+                                  </div>
+                                </div>
+                              )}
+                              {report.blockers.trim() && (
+                                <div>
+                                  <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-rose-600">
+                                    <AlertTriangle className="h-3.5 w-3.5" />
+                                    Khó khăn / Vướng mắc
+                                  </div>
+                                  <div className="whitespace-pre-wrap rounded-xl border border-rose-100 bg-rose-50/60 px-3.5 py-2.5 text-[13px] leading-relaxed text-rose-900">
+                                    {report.blockers}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {report.attachments.length > 0 && (
+                            <div className="border-t border-slate-100 pt-3.5">
+                              <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-slate-600">
+                                <Paperclip className="h-3.5 w-3.5 text-slate-400" />
+                                Ảnh &amp; tệp đính kèm ({report.attachments.length})
+                              </div>
+
+                              {imgs.length > 0 && (
+                                <div className="mb-2.5 flex flex-wrap gap-2.5">
+                                  {imgs.map((img) => (
+                                    <div
+                                      key={img.id}
+                                      className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
+                                    >
+                                      <ChatImagePreview
+                                        url={img.url}
+                                        alt={img.fileName}
+                                        onOpenLightbox={(src) => setLightbox({ src, item: img })}
+                                      />
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+
+                              {files.length > 0 && (
+                                <div className="flex flex-wrap gap-2">
+                                  {files.map((f) => (
+                                    <button
+                                      key={f.id}
+                                      type="button"
+                                      onClick={() => void handleOpenFile(f)}
+                                      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[12.5px] font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                                    >
+                                      <FileText className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                                      <span className="max-w-[220px] truncate">{f.fileName}</span>
+                                      {f.fileSize > 0 && (
+                                        <span className="text-[11px] text-slate-400">
+                                          {formatFileSize(f.fileSize)}
+                                        </span>
+                                      )}
+                                      <Download className="h-3 w-3 text-slate-400" />
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-
-                        {report.nextPlan.trim() && (
-                          <div>
-                            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                              Kế hoạch ngày mai
-                            </div>
-                            <div className="whitespace-pre-wrap rounded-lg bg-indigo-50/50 px-3 py-2 leading-relaxed text-slate-700">
-                              {report.nextPlan}
-                            </div>
-                          </div>
-                        )}
-
-                        {report.blockers.trim() && (
-                          <div>
-                            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-rose-500">
-                              Vướng mắc / Cần hỗ trợ
-                            </div>
-                            <div className="whitespace-pre-wrap rounded-lg border border-rose-100 bg-rose-50/70 px-3 py-2 leading-relaxed text-rose-900">
-                              {report.blockers}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </article>
-                  ))}
+                      </article>
+                    );
+                  })}
                 </div>
-              )}
-            </div>
-          ) : (
-            <div className="grid gap-5 lg:grid-cols-3">
-              {/* Editor form */}
+              )
+            ) : (
+              /* Staff / My Report Composer */
               <form
                 onSubmit={handleSave}
-                className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:col-span-2"
+                onPaste={handlePaste}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (e.dataTransfer.types.includes('Files')) setDragOver(true);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setDragOver(false);
+                  }
+                }}
+                onDrop={handleDropFiles}
+                className={`relative overflow-hidden rounded-2xl border bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition ${
+                  dragOver ? 'border-indigo-500 ring-2 ring-indigo-200' : 'border-slate-200'
+                }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-[15px] font-semibold text-slate-900">
-                        {existingForSelectedDate ? 'Chỉnh sửa báo cáo' : 'Viết báo cáo ngày'}
-                      </h2>
-                      {existingForSelectedDate && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Đã nộp lúc {formatUpdatedTime(existingForSelectedDate.updatedAt)}
-                        </span>
-                      )}
+                {dragOver && (
+                  <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-indigo-50/90 backdrop-blur-[1px]">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-md">
+                      <Upload className="h-6 w-6" />
                     </div>
-                    {draftData && (
-                      <p className="mt-0.5 text-[12px] text-slate-500">
-                        Hôm nay cập nhật {draftData.summary.updatedTodayCount} task (
-                        {draftData.summary.doneTodayCount} hoàn thành) · {draftData.summary.openCount}{' '}
-                        task đang mở.
-                      </p>
-                    )}
+                    <p className="mt-3 text-[15px] font-semibold text-indigo-900">
+                      Thả ảnh hoặc tệp vào đây để đính kèm báo cáo
+                    </p>
+                  </div>
+                )}
+                {/* Report Metadata Strip: Who + Date + Timestamp */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/80 px-5 py-3.5">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-[12px] font-semibold text-white">
+                      {getInitials(user?.fullName ?? 'U')}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5 text-[13.5px] font-semibold text-slate-900">
+                        <UserIcon className="h-3.5 w-3.5 text-slate-400" />
+                        {user?.fullName}
+                      </div>
+                      <div className="text-[11.5px] text-slate-500">{user?.email}</div>
+                    </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleAutoFill}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-[12.5px] font-medium text-indigo-700 transition hover:bg-indigo-100"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Tự tổng hợp từ task
-                  </button>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-[13px] font-semibold text-slate-700">
-                    1. Công việc đã làm hôm nay <span className="text-rose-500">*</span>
-                  </label>
-                  <textarea
-                    required
-                    rows={5}
-                    value={completedWork}
-                    onChange={(e) => setCompletedWork(e.target.value)}
-                    placeholder="- Hoàn thiện tính năng...&#10;- Kiểm thử và bàn giao..."
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-[13.5px] leading-relaxed text-slate-900 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-[13px] font-semibold text-slate-700">
-                    2. Kế hoạch ngày mai
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={nextPlan}
-                    onChange={(e) => setNextPlan(e.target.value)}
-                    placeholder="- Tiếp tục triển khai...&#10;- Phối hợp review..."
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-[13.5px] leading-relaxed text-slate-900 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-[13px] font-semibold text-slate-700">
-                    3. Khó khăn / Vướng mắc cần hỗ trợ
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={blockers}
-                    onChange={(e) => setBlockers(e.target.value)}
-                    placeholder="Để trống nếu không có vướng mắc..."
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-[13.5px] leading-relaxed text-slate-900 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <div>
-                    {saveMessage && (
-                      <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-emerald-700">
-                        <CheckCircle2 className="h-4 w-4" />
-                        {saveMessage}
+                  <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 font-medium text-slate-600 ring-1 ring-slate-200">
+                      <Calendar className="h-3 w-3 text-indigo-500" />
+                      Ngày {formatShortDate(selectedDate)}
+                    </span>
+                    {existingForSelectedDate ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
+                        <CheckCircle2 className="h-3 w-3" />
+                        Đã gửi lúc {formatDateTimeFull(existingForSelectedDate.updatedAt)}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 font-medium text-amber-700 ring-1 ring-amber-200/70">
+                        <Clock className="h-3 w-3" />
+                        Chưa gửi hôm nay
                       </span>
                     )}
                   </div>
+                </div>
+
+                {/* Body */}
+                <div className="space-y-5 p-5">
+                  <div>
+                    <label className="mb-1.5 flex items-center gap-1.5 text-[13px] font-semibold text-slate-800">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      Công việc đã thực hiện <span className="text-rose-500">*</span>
+                    </label>
+                    <textarea
+                      required
+                      rows={5}
+                      value={completedWork}
+                      onChange={(e) => setCompletedWork(e.target.value)}
+                      placeholder="Ghi rõ các đầu việc bạn đã làm hôm nay (kết quả, tiến độ, hạng mục hoàn thành)..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-3 text-[13.5px] leading-relaxed text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                    />
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div>
+                      <label className="mb-1.5 flex items-center gap-1.5 text-[13px] font-semibold text-slate-800">
+                        <Target className="h-4 w-4 text-indigo-600" />
+                        Kế hoạch tiếp theo
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={nextPlan}
+                        onChange={(e) => setNextPlan(e.target.value)}
+                        placeholder="Dự kiến công việc ngày mai..."
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-[13px] leading-relaxed text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 flex items-center gap-1.5 text-[13px] font-semibold text-slate-800">
+                        <AlertTriangle className="h-4 w-4 text-amber-500" />
+                        Khó khăn / Đề xuất hỗ trợ
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={blockers}
+                        onChange={(e) => setBlockers(e.target.value)}
+                        placeholder="Để trống nếu không có vướng mắc..."
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-[13px] leading-relaxed text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Attachments Dropzone + Previews */}
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <label className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-800">
+                        <Paperclip className="h-4 w-4 text-slate-500" />
+                        Đính kèm ảnh / tệp minh chứng
+                        {attachments.length > 0 && (
+                          <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+                            {attachments.length}
+                          </span>
+                        )}
+                      </label>
+                      <button
+                        type="button"
+                        disabled={uploading || attachments.length >= 15}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[12px] font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        {uploading ? 'Đang tải lên...' : 'Chọn ảnh / file'}
+                      </button>
+                    </div>
+
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files ?? []);
+                        if (files.length > 0) void uploadFiles(files);
+                        e.target.value = '';
+                      }}
+                    />
+
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDragOver(true);
+                      }}
+                      onDragLeave={() => setDragOver(false)}
+                      onDrop={handleDropFiles}
+                      onClick={() => {
+                        if (attachments.length === 0) fileInputRef.current?.click();
+                      }}
+                      className={`rounded-xl border-2 border-dashed p-4 transition ${
+                        dragOver
+                          ? 'border-indigo-500 bg-indigo-50/70'
+                          : 'border-slate-200 bg-slate-50/40 hover:border-slate-300'
+                      } ${attachments.length === 0 ? 'cursor-pointer' : ''}`}
+                    >
+                      {attachments.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center py-3 text-center">
+                          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-400 shadow-sm ring-1 ring-slate-200">
+                            <ImageIcon className="h-[18px] w-[18px]" />
+                          </div>
+                          <p className="mt-2 text-[13px] font-medium text-slate-600">
+                            Kéo thả ảnh/file vào đây, bấm chọn hoặc dán ảnh chụp màn hình (Ctrl/⌘+V)
+                          </p>
+                          <p className="mt-0.5 text-[11.5px] text-slate-400">
+                            Hỗ trợ PNG, JPG, PDF, Word, Excel, ZIP (tối đa 20MB/tệp)
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {imageAttachments.length > 0 && (
+                            <div className="flex flex-wrap gap-3">
+                              {imageAttachments.map((img) => (
+                                <div
+                                  key={img.id}
+                                  className="group relative overflow-hidden rounded-xl border border-slate-200 bg-white"
+                                >
+                                  <ChatImagePreview
+                                    url={img.url}
+                                    alt={img.fileName}
+                                    onOpenLightbox={(src) => setLightbox({ src, item: img })}
+                                  />
+                                  <button
+                                    type="button"
+                                    title="Xóa ảnh"
+                                    onClick={() => handleRemoveAttachment(img.id)}
+                                    className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/75 text-white opacity-90 transition hover:bg-rose-600"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {fileAttachments.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                              {fileAttachments.map((f) => (
+                                <div
+                                  key={f.id}
+                                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12.5px] text-slate-700"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleOpenFile(f)}
+                                    className="inline-flex items-center gap-1.5 font-medium hover:text-indigo-700"
+                                  >
+                                    <FileText className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                                    <span className="max-w-[200px] truncate">{f.fileName}</span>
+                                    {f.fileSize > 0 && (
+                                      <span className="text-[11px] text-slate-400">
+                                        {formatFileSize(f.fileSize)}
+                                      </span>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Xóa tệp"
+                                    onClick={() => handleRemoveAttachment(f.id)}
+                                    className="rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Footer Action Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-5 py-3.5">
+                  <div className="flex items-center gap-2 text-[12px]">
+                    {saveMessage ? (
+                      <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        {saveMessage}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-slate-500">
+                        <Bell className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                        Khi gửi sẽ tự động lưu ngày giờ và gửi thông báo tới Admin / Boss.
+                      </span>
+                    )}
+                  </div>
+
                   <button
                     type="submit"
-                    disabled={saving || !completedWork.trim()}
+                    disabled={saving || uploading || !completedWork.trim()}
                     className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-[13.5px] font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
                   >
-                    <Save className="h-4 w-4" />
+                    <Send className="h-4 w-4" />
                     {saving
-                      ? 'Đang lưu...'
+                      ? 'Đang gửi...'
                       : existingForSelectedDate
                         ? 'Cập nhật báo cáo'
-                        : 'Gửi báo cáo ngày'}
+                        : 'Gửi báo cáo'}
                   </button>
                 </div>
               </form>
-
-              {/* My report history */}
-              <aside className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                <h3 className="border-b border-slate-100 pb-3 text-[14px] font-semibold text-slate-900">
-                  Lịch sử báo cáo của tôi ({myHistory.length})
-                </h3>
-                <div className="mt-2.5 flex-1 space-y-1.5 overflow-y-auto max-h-[520px]">
-                  {myHistory.length === 0 ? (
-                    <div className="py-8 text-center text-[13px] text-slate-400">
-                      Bạn chưa có báo cáo nào.
-                    </div>
-                  ) : (
-                    myHistory.map((item) => {
-                      const active = item.reportDate === selectedDate;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            setSaveMessage(null);
-                            setSelectedDate(item.reportDate);
-                          }}
-                          className={`w-full rounded-xl border px-3 py-2.5 text-left transition ${
-                            active
-                              ? 'border-indigo-300 bg-indigo-50/70'
-                              : 'border-slate-100 bg-slate-50/60 hover:border-slate-200 hover:bg-slate-100/70'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[13px] font-semibold text-slate-800">
-                              {item.reportDate}
-                            </span>
-                            <span className="text-[11px] text-slate-400">
-                              {formatUpdatedTime(item.updatedAt)}
-                            </span>
-                          </div>
-                          <p className="mt-1 line-clamp-2 text-[12px] text-slate-600">
-                            {item.completedWork}
-                          </p>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </aside>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
+
+      {lightbox && (
+        <ImageLightboxModal
+          src={lightbox.src}
+          title={lightbox.item.fileName}
+          savedLocalPath={null}
+          onOpenExternal={() => void handleOpenFile(lightbox.item)}
+          onRevealFolder={null}
+          onClose={() => setLightbox(null)}
+        />
+      )}
     </div>
   );
 }

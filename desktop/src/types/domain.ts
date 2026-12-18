@@ -193,6 +193,14 @@ export interface AnalyticsOverview {
   memberStats: MemberTaskStat[];
 }
 
+export interface DailyReportAttachment {
+  id: string;
+  fileName: string;
+  fileType: 'image' | 'file';
+  fileSize: number;
+  url: string;
+}
+
 export interface DailyReport {
   id: string;
   userId: string;
@@ -200,21 +208,10 @@ export interface DailyReport {
   completedWork: string;
   nextPlan: string;
   blockers: string;
+  attachments: DailyReportAttachment[];
   createdAt: string;
   updatedAt: string;
   user: Pick<User, 'id' | 'fullName' | 'email' | 'avatarUrl' | 'systemRole'>;
-}
-
-export interface DailyReportDraft {
-  reportDate: string;
-  existingReport: DailyReport | null;
-  suggestedCompletedWork: string;
-  suggestedNextPlan: string;
-  summary: {
-    updatedTodayCount: number;
-    doneTodayCount: number;
-    openCount: number;
-  };
 }
 
 export interface DailyReportListResponse {

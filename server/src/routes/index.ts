@@ -135,9 +135,19 @@ export function createApiRouter(): Router {
   router.patch('/notifications/read-all', requireAuth, notificationController.markAllRead);
   router.patch('/notifications/:id/read', requireAuth, notificationController.markRead);
 
-  router.get('/daily-reports/draft', requireAuth, dailyReportController.draft);
   router.get('/daily-reports', requireAuth, dailyReportController.list);
   router.put('/daily-reports', requireAuth, dailyReportController.upsert);
+  router.post(
+    '/daily-reports/attachments',
+    requireAuth,
+    uploadSingle,
+    dailyReportController.uploadAttachment,
+  );
+  router.get(
+    '/daily-reports/attachments/:filename',
+    requireAuth,
+    dailyReportController.getAttachment,
+  );
 
   return router;
 }

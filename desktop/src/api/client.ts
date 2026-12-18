@@ -2,7 +2,7 @@ import type {
   AnalyticsOverview,
   Conversation,
   DailyReport,
-  DailyReportDraft,
+  DailyReportAttachment,
   DailyReportListResponse,
   Message,
   NotificationItem,
@@ -392,11 +392,6 @@ export const api = {
 
   getAnalyticsOverview: () => request<AnalyticsOverview>('/analytics/overview'),
 
-  getDailyReportDraft: (date?: string) => {
-    const query = date ? `?date=${encodeURIComponent(date)}` : '';
-    return request<DailyReportDraft>(`/daily-reports/draft${query}`);
-  },
-
   listDailyReports: (params?: { date?: string; userId?: string }) => {
     const query = new URLSearchParams();
     if (params?.date) query.set('date', params.date);
@@ -410,9 +405,19 @@ export const api = {
     completedWork: string;
     nextPlan?: string;
     blockers?: string;
+    attachments?: DailyReportAttachment[];
   }) =>
     request<DailyReport>('/daily-reports', {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
+
+  uploadDailyReportAttachment: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<DailyReportAttachment>('/daily-reports/attachments', {
+      method: 'POST',
+      body: form,
+    });
+  },
 };
