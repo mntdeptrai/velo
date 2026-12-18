@@ -104,7 +104,7 @@ function formatFileSize(bytes: number): string {
 
 export function DailyReportsPage() {
   const { user } = useAuthStore();
-  const { dailyReportRefreshTick } = useWorkspaceStore();
+  const { dailyReportRefreshTick, dailyReportsByDate, setDailyReportCache } = useWorkspaceStore();
   const bossUser = isBoss(user);
 
   const today = getTodayDateString();
@@ -112,14 +112,22 @@ export function DailyReportsPage() {
   const [selectedDate, setSelectedDate] = useState(today);
   const [staffFilter, setStaffFilter] = useState<string>('all');
 
-  const [listData, setListData] = useState<DailyReportListResponse | null>(null);
+  const initialCached = dailyReportsByDate[today] ?? null;
+  const initialMyReport =
+    initialCached?.myHistory.find((r) => r.reportDate === today) ??
+    initialCached?.reports.find((r) => r.userId === user?.id && r.reportDate === today) ??
+    null;
+
+  const [listData, setListData] = useState<DailyReportListResponse | null>(initialCached);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  const [completedWork, setCompletedWork] = useState('');
-  const [nextPlan, setNextPlan] = useState('');
-  const [blockers, setBlockers] = useState('');
-  const [attachments, setAttachments] = useState<DailyReportAttachment[]>([]);
+  const [completedWork, setCompletedWork] = useState(initialMyReport?.completedWork ?? '');
+  const [nextPlan, setNextPlan] = useState(initialMyReport?.nextPlan ?? '');
+  const [blockers, setBlockers] = useState(initialMyReport?.blockers ?? '');
+  const [attachments, setAttachments] = useState<DailyReportAttachment[]>(
+    initialMyReport?.attachments ?? [],
+  );
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -128,16 +136,11 @@ export function DailyReportsPage() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setApiError(null);
-    try {
-      const res = await api.listDailyReports({ date: selectedDate });
-      setListData(res);
-
+  const applyReportToForm = useCallback(
+    (res: DailyReportListResponse, dateKey: string) => {
       const myExisting =
-        res.myHistory.find((r) => r.reportDate === selectedDate) ??
-        res.reports.find((r) => r.userId === user?.id && r.reportDate === selectedDate) ??
+        res.myHistory.find((r) => r.reportDate === dateKey) ??
+        res.reports.find((r) => r.userId === user?.id && r.reportDate === dateKey) ??
         null;
 
       if (myExisting) {
@@ -151,16 +154,36 @@ export function DailyReportsPage() {
         setBlockers('');
         setAttachments([]);
       }
+    },
+    [user?.id],
+  );
+
+  const loadData = useCallback(async () => {
+    const cached = useWorkspaceStore.getState().dailyReportsByDate[selectedDate] ?? null;
+    if (cached) {
+      setListData(cached);
+      applyReportToForm(cached, selectedDate);
+    } else {
+      setLoading(true);
+    }
+    setApiError(null);
+    try {
+      const res = await api.listDailyReports({ date: selectedDate });
+      setDailyReportCache(selectedDate, res);
+      setListData(res);
+      applyReportToForm(res, selectedDate);
     } catch (err) {
-      setApiError(
-        err instanceof Error
-          ? err.message
-          : 'Không tải được dữ liệu báo cáo ngày.',
-      );
+      if (!cached) {
+        setApiError(
+          err instanceof Error
+            ? err.message
+            : 'Không tải được dữ liệu báo cáo ngày.',
+        );
+      }
     } finally {
       setLoading(false);
     }
-  }, [selectedDate, user?.id]);
+  }, [selectedDate, applyReportToForm, setDailyReportCache]);
 
   useEffect(() => {
     void loadData();

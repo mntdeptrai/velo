@@ -6,6 +6,7 @@ import { recordQuickAccess } from '../lib/workspace';
 import type {
   AnalyticsOverview,
   Conversation,
+  DailyReportListResponse,
   Message,
   NotificationItem,
   Project,
@@ -48,6 +49,7 @@ interface WorkspaceState {
   analytics: AnalyticsOverview | null;
   onlineUserIds: string[];
   typingByConversation: Record<string, string[]>;
+  dailyReportsByDate: Record<string, DailyReportListResponse>;
   dailyReportRefreshTick: number;
   loadingWorkspace: boolean;
   error: string | null;
@@ -69,6 +71,7 @@ interface WorkspaceState {
   loadProjectDetail: (projectId: string) => Promise<void>;
   loadMyTasks: () => Promise<void>;
   loadTickets: () => Promise<void>;
+  setDailyReportCache: (date: string, data: DailyReportListResponse) => void;
   loadMessages: (conversationId: string) => Promise<void>;
   loadOlderMessages: (conversationId: string) => Promise<void>;
   upsertMessage: (message: Message) => void;
@@ -102,6 +105,7 @@ const initialWorkspaceData = {
   analytics: null as AnalyticsOverview | null,
   onlineUserIds: [] as string[],
   typingByConversation: {} as Record<string, string[]>,
+  dailyReportsByDate: {} as Record<string, DailyReportListResponse>,
   dailyReportRefreshTick: 0,
   loadingWorkspace: false,
   error: null as string | null,
@@ -160,6 +164,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       if (firstProjectId) {
         void get().loadProjectDetail(firstProjectId);
       }
+      void api
+        .listDailyReports()
+        .then((res) => {
+          set((state) => ({
+            dailyReportsByDate: { ...state.dailyReportsByDate, [res.reportDate]: res },
+          }));
+        })
+        .catch(() => {});
     } catch (err) {
       set({
         loadingWorkspace: false,
@@ -235,6 +247,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   loadTickets: async () => {
     const tickets = await api.listTickets();
     set({ tickets });
+  },
+
+  setDailyReportCache: (date, data) => {
+    set((state) => ({
+      dailyReportsByDate: { ...state.dailyReportsByDate, [date]: data },
+    }));
   },
 
   loadMessages: async (conversationId) => {
@@ -313,6 +331,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   openDirectChat: async (targetUserId) => {
     recordQuickAccess('dm', targetUserId);
+    const existing = get().conversations.find(
+      (c) =>
+        c.type === 'direct' &&
+        c.participants.some((p) => p.userId === targetUserId),
+    );
+    if (existing) {
+      set({ selectedConversationId: existing.id, activeNav: 'dm' });
+      void get().loadMessages(existing.id).catch(() => {});
+      return;
+    }
+
+    set({ activeNav: 'dm' });
     const conv = await api.openDirectConversation(targetUserId);
     set((state) => ({
       conversations: state.conversations.some((c) => c.id === conv.id)
@@ -321,7 +351,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       selectedConversationId: conv.id,
       activeNav: 'dm',
     }));
-    await get().loadMessages(conv.id);
+    void get().loadMessages(conv.id).catch(() => {});
   },
 
   markNotificationRead: async (notificationId) => {
