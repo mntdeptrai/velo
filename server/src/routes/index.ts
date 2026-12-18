@@ -128,6 +128,7 @@ export function createApiRouter(): Router {
 
   router.post('/messages/:id/reactions', requireAuth, messageController.toggleReaction);
   router.patch('/messages/:id/pin', requireAuth, messageController.togglePin);
+  router.patch('/messages/:id/recall', requireAuth, messageController.recall);
   router.post('/messages/:id/convert-to-task', requireAuth, messageController.convertToTask);
 
   router.get('/notifications', requireAuth, notificationController.list);

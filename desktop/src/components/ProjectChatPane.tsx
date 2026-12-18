@@ -17,6 +17,7 @@ import {
   Send,
   Smile,
   ThumbsUp,
+  Undo2,
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
@@ -32,6 +33,7 @@ import {
   saveBytesToLocalVelo,
 } from '../lib/local-files';
 import { formatDateTime, getInitials } from '../lib/workspace';
+import { isAppWindowFocused, subscribeWindowFocus } from '../lib/desktop';
 import type { Message } from '../types/domain';
 import { ChatImagePreview, ImageLightboxModal } from './ChatImagePreview';
 
@@ -109,6 +111,7 @@ export function ProjectChatPane({
   const [, setLocalFilesRevision] = useState(0);
   const [mentionDismissed, setMentionDismissed] = useState(false);
   const [mentionIndex, setMentionIndex] = useState(0);
+  const [windowFocused, setWindowFocused] = useState(() => isAppWindowFocused());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textInputRef = useRef<HTMLInputElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -171,12 +174,19 @@ export function ProjectChatPane({
   }, [conversationId, lastMessageId]);
 
   useEffect(() => {
-    if (!conversationId || !lastMessageId) return;
+    setWindowFocused(isAppWindowFocused());
+    return subscribeWindowFocus((focused) => {
+      setWindowFocused(focused);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!conversationId || !lastMessageId || !windowFocused) return;
     markConversationReadLocal(conversationId);
     if (lastMarkedReadRef.current === `${conversationId}:${lastMessageId}`) return;
     lastMarkedReadRef.current = `${conversationId}:${lastMessageId}`;
     void api.markConversationRead(conversationId, lastMessageId).catch(() => {});
-  }, [conversationId, lastMessageId, markConversationReadLocal]);
+  }, [conversationId, lastMessageId, windowFocused, markConversationReadLocal]);
 
   useEffect(() => {
     setChatError(null);
@@ -275,6 +285,19 @@ export function ProjectChatPane({
       upsertMessage(updated);
     } catch (err) {
       setChatError(err instanceof Error ? err.message : 'Không thể ghim tin nhắn');
+    }
+  };
+
+  const handleRecall = async (messageId: string) => {
+    if (!window.confirm('Thu hồi tin nhắn này cho mọi người?')) return;
+    setChatError(null);
+    try {
+      const updated = await api.recallMessage(messageId);
+      upsertMessage(updated);
+      if (replyTo?.id === messageId) setReplyTo(null);
+      if (lightboxImage?.msg.id === messageId) setLightboxImage(null);
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : 'Không thể thu hồi tin nhắn');
     }
   };
 
@@ -424,15 +447,18 @@ export function ProjectChatPane({
         ) : (
           messages.map((msg) => {
             const mine = msg.senderId === user?.id;
+            const isRecalled = msg.messageType === 'system';
+            const canRecall = mine && !isRecalled && msg.messageType !== 'task_card';
             return (
               <div
                 key={msg.id}
                 onContextMenu={(e) => {
+                  if (isRecalled) return;
                   e.preventDefault();
                   setContextMsg({
                     msg,
                     x: Math.max(8, Math.min(e.clientX, window.innerWidth - 208)),
-                    y: Math.max(8, Math.min(e.clientY, window.innerHeight - 180)),
+                    y: Math.max(8, Math.min(e.clientY, window.innerHeight - 220)),
                   });
                 }}
                 className={`group flex gap-2.5 ${mine ? 'flex-row-reverse' : ''}`}
@@ -456,7 +482,12 @@ export function ProjectChatPane({
                   )}
 
                   <div className="relative inline-block max-w-full">
-                    {msg.messageType === 'task_card' && msg.linkedTask ? (
+                    {isRecalled ? (
+                      <div className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-2 text-left text-[12.5px] italic text-slate-400">
+                        <Undo2 className="h-3.5 w-3.5 shrink-0" />
+                        <span>{msg.content}</span>
+                      </div>
+                    ) : msg.messageType === 'task_card' && msg.linkedTask ? (
                       <button
                         type="button"
                         onClick={() => onOpenTaskCard?.(msg.linkedTask!.id)}
@@ -526,44 +557,56 @@ export function ProjectChatPane({
                       </div>
                     )}
 
-                    <div
-                      className={`pointer-events-none absolute top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5 rounded-lg border border-slate-200 bg-white/95 px-1 py-0.5 opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 ${
-                        mine ? 'right-full mr-1.5' : 'left-full ml-1.5'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        title="Trả lời"
-                        onClick={() => setReplyTo(msg)}
-                        className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    {!isRecalled && (
+                      <div
+                        className={`pointer-events-none absolute top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5 rounded-lg border border-slate-200 bg-white/95 px-1 py-0.5 opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 ${
+                          mine ? 'right-full mr-1.5' : 'left-full ml-1.5'
+                        }`}
                       >
-                        <Reply className="h-3 w-3" />
-                      </button>
-                      {canPinAndConvert && (
-                        <>
-                          <button
-                            type="button"
-                            title="Ghim tin nhắn"
-                            onClick={() => void handlePin(msg.id)}
-                            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-amber-600"
-                          >
-                            <Pin className="h-3 w-3" />
-                          </button>
-                          {onConvertToTask && (
+                        <button
+                          type="button"
+                          title="Trả lời"
+                          onClick={() => setReplyTo(msg)}
+                          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        >
+                          <Reply className="h-3 w-3" />
+                        </button>
+                        {canPinAndConvert && (
+                          <>
                             <button
                               type="button"
-                              title="Giao thành Task"
-                              onClick={() => onConvertToTask(msg)}
-                              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-900"
+                              title="Ghim tin nhắn"
+                              onClick={() => void handlePin(msg.id)}
+                              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-amber-600"
                             >
-                              <CheckSquare className="h-3 w-3" />
+                              <Pin className="h-3 w-3" />
                             </button>
-                          )}
-                        </>
-                      )}
-                    </div>
+                            {onConvertToTask && (
+                              <button
+                                type="button"
+                                title="Giao thành Task"
+                                onClick={() => onConvertToTask(msg)}
+                                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-900"
+                              >
+                                <CheckSquare className="h-3 w-3" />
+                              </button>
+                            )}
+                          </>
+                        )}
+                        {canRecall && (
+                          <button
+                            type="button"
+                            title="Thu hồi tin nhắn"
+                            onClick={() => void handleRecall(msg.id)}
+                            className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Undo2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    )}
 
-                    {!mine && (
+                    {!mine && !isRecalled && (
                       <div className="group/react pointer-events-none absolute -right-2.5 -bottom-2.5 z-10 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100">
                         <div className="pointer-events-none absolute right-0 bottom-full mb-1 flex items-center gap-0.5 rounded-full border border-slate-200 bg-white px-1.5 py-0.5 opacity-0 shadow-md transition-opacity group-hover/react:pointer-events-auto group-hover/react:opacity-100">
                           {QUICK_EMOJIS.map((emoji) => (
@@ -766,6 +809,22 @@ export function ProjectChatPane({
               )}
             </>
           )}
+          {contextMsg.msg.senderId === user?.id &&
+            contextMsg.msg.messageType !== 'system' &&
+            contextMsg.msg.messageType !== 'task_card' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const targetId = contextMsg.msg.id;
+                  setContextMsg(null);
+                  void handleRecall(targetId);
+                }}
+                className="flex w-full items-center gap-2 border-t border-slate-100 px-3 py-2 text-left font-medium text-rose-600 hover:bg-rose-50"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                Thu hồi tin nhắn
+              </button>
+            )}
         </div>
       )}
 

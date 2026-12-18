@@ -43,6 +43,12 @@ export class MessageController {
     res.json({ data: updated });
   };
 
+  recall = async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    const updated = await this.chatService.recallMessage(authReq.user, String(req.params.id));
+    res.json({ data: updated });
+  };
+
   convertToTask = async (req: Request, res: Response): Promise<void> => {
     const authReq = req as AuthenticatedRequest;
     const payload = convertToTaskSchema.parse(req.body);

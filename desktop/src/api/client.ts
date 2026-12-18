@@ -379,6 +379,9 @@ export const api = {
   togglePinMessage: (messageId: string) =>
     request<Message>(`/messages/${messageId}/pin`, { method: 'PATCH' }),
 
+  recallMessage: (messageId: string) =>
+    request<Message>(`/messages/${messageId}/recall`, { method: 'PATCH' }),
+
   listNotifications: () => request<NotificationItem[]>('/notifications'),
 
   markNotificationRead: (notificationId: string) =>

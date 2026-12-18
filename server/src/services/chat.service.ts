@@ -209,12 +209,24 @@ export class ChatService {
       include: messageInclude,
     });
 
-    await prisma.conversation.update({
-      where: { id: conversationId },
-      data: { lastMessageAt: message.createdAt },
-    });
+    await Promise.all([
+      prisma.conversation.update({
+        where: { id: conversationId },
+        data: { lastMessageAt: message.createdAt },
+      }),
+      prisma.conversationParticipant.upsert({
+        where: { conversationId_userId: { conversationId, userId: user.id } },
+        update: { lastReadMessageId: message.id },
+        create: { conversationId, userId: user.id, lastReadMessageId: message.id },
+      }),
+    ]);
 
     emitToRoom(`conversation:${conversationId}`, 'new_message', message);
+    emitToRoom(`user:${user.id}`, 'messages_read', {
+      conversationId,
+      userId: user.id,
+      lastReadMessageId: message.id,
+    });
 
     if (input.content.includes('@')) {
       const participants = await prisma.conversationParticipant.findMany({
@@ -318,19 +330,24 @@ export class ChatService {
       update: { lastReadMessageId },
       create: { conversationId, userId: user.id, lastReadMessageId },
     });
-    emitToRoom(`conversation:${conversationId}`, 'messages_read', {
+    const readPayload = {
       conversationId,
       userId: user.id,
       lastReadMessageId,
-    });
+    };
+    emitToRoom(`conversation:${conversationId}`, 'messages_read', readPayload);
+    emitToRoom(`user:${user.id}`, 'messages_read', readPayload);
   }
 
   async toggleReaction(user: AuthUser, messageId: string, emoji: string) {
     const msg = await prisma.message.findUnique({
       where: { id: messageId },
-      select: { id: true, conversationId: true },
+      select: { id: true, conversationId: true, messageType: true },
     });
     if (!msg) throw new HttpError(404, 'Không tìm thấy tin nhắn');
+    if (msg.messageType === 'system') {
+      throw new HttpError(400, 'Không thể thả cảm xúc cho tin nhắn đã thu hồi');
+    }
     await this.assertConversationAccess(user, msg.conversationId);
 
     const existing = await prisma.messageReaction.findUnique({
@@ -360,6 +377,9 @@ export class ChatService {
     if (!msg || !msg.conversation.projectId) {
       throw new HttpError(400, 'Chỉ ghim được tin nhắn trong phòng dự án');
     }
+    if (msg.messageType === 'system') {
+      throw new HttpError(400, 'Không thể ghim tin nhắn đã thu hồi');
+    }
     await this.projectService.assertAccess(user, msg.conversation.projectId, true);
 
     const updated = await prisma.message.update({
@@ -367,6 +387,59 @@ export class ChatService {
       data: { isPinned: !msg.isPinned },
       include: messageInclude,
     });
+    emitToRoom(`conversation:${msg.conversationId}`, 'message_reaction_updated', updated);
+    return updated;
+  }
+
+  async recallMessage(user: AuthUser, messageId: string) {
+    const msg = await prisma.message.findUnique({
+      where: { id: messageId },
+      select: {
+        id: true,
+        conversationId: true,
+        senderId: true,
+        messageType: true,
+        attachmentUrl: true,
+      },
+    });
+    if (!msg) throw new HttpError(404, 'Không tìm thấy tin nhắn');
+    await this.assertConversationAccess(user, msg.conversationId);
+
+    if (msg.senderId !== user.id) {
+      throw new HttpError(403, 'Bạn chỉ có thể thu hồi tin nhắn của chính mình');
+    }
+    if (msg.messageType === 'system') {
+      throw new HttpError(400, 'Tin nhắn này đã được thu hồi trước đó');
+    }
+    if (msg.messageType === 'task_card') {
+      throw new HttpError(400, 'Không thể thu hồi thẻ giao việc');
+    }
+
+    if (msg.attachmentUrl) {
+      const marker = '/attachments/';
+      const idx = msg.attachmentUrl.lastIndexOf(marker);
+      if (idx !== -1) {
+        const filename = path.basename(msg.attachmentUrl.slice(idx + marker.length));
+        if (filename) {
+          const filePath = path.join(uploadDir, filename);
+          void fs.promises.unlink(filePath).catch(() => {});
+        }
+      }
+    }
+
+    await prisma.messageReaction.deleteMany({ where: { messageId } });
+
+    const updated = await prisma.message.update({
+      where: { id: messageId },
+      data: {
+        content: 'Tin nhắn đã được thu hồi',
+        messageType: 'system',
+        attachmentUrl: null,
+        isPinned: false,
+      },
+      include: messageInclude,
+    });
+
     emitToRoom(`conversation:${msg.conversationId}`, 'message_reaction_updated', updated);
     return updated;
   }
@@ -389,6 +462,9 @@ export class ChatService {
     });
     if (!msg || !msg.conversation.projectId) {
       throw new HttpError(400, 'Chỉ chuyển thành task được từ phòng chat dự án');
+    }
+    if (msg.messageType === 'system') {
+      throw new HttpError(400, 'Không thể chuyển tin nhắn đã thu hồi thành task');
     }
 
     const task = await this.taskService.createTask(user, msg.conversation.projectId, {

@@ -3,6 +3,21 @@ let audioUnlockBound = false;
 let fallbackChimeUrl: string | null = null;
 let focusTrackingBound = false;
 let nativeWindowFocused = true;
+const focusListeners = new Set<(focused: boolean) => void>();
+
+function notifyFocusListeners(): void {
+  const focused = isAppWindowFocused();
+  for (const listener of focusListeners) {
+    listener(focused);
+  }
+}
+
+export function subscribeWindowFocus(listener: (focused: boolean) => void): () => void {
+  focusListeners.add(listener);
+  return () => {
+    focusListeners.delete(listener);
+  };
+}
 
 export function initWindowFocusTracking(): void {
   if (typeof window === 'undefined' || focusTrackingBound) return;
@@ -11,14 +26,17 @@ export function initWindowFocusTracking(): void {
 
   window.addEventListener('focus', () => {
     nativeWindowFocused = true;
+    notifyFocusListeners();
   });
   window.addEventListener('blur', () => {
     nativeWindowFocused = false;
+    notifyFocusListeners();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       nativeWindowFocused = false;
     }
+    notifyFocusListeners();
   });
 
   if (isTauriDesktop()) {
@@ -26,8 +44,10 @@ export function initWindowFocusTracking(): void {
       .then(async ({ getCurrentWindow }) => {
         const win = getCurrentWindow();
         nativeWindowFocused = await win.isFocused().catch(() => nativeWindowFocused);
+        notifyFocusListeners();
         await win.onFocusChanged(({ payload }) => {
           nativeWindowFocused = payload;
+          notifyFocusListeners();
         });
       })
       .catch(() => {});

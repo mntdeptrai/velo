@@ -1,4 +1,5 @@
 import { prisma } from '../config/prisma.js';
+import { emitToRoom } from '../socket/emitter.js';
 
 export class NotificationService {
   listForUser(userId: string) {
@@ -14,6 +15,7 @@ export class NotificationService {
       where: { id: notificationId, userId },
       data: { isRead: true },
     });
+    emitToRoom(`user:${userId}`, 'notification_read', { notificationId });
   }
 
   async markAllRead(userId: string) {
@@ -21,5 +23,6 @@ export class NotificationService {
       where: { userId, isRead: false },
       data: { isRead: true },
     });
+    emitToRoom(`user:${userId}`, 'notifications_read_all', {});
   }
 }

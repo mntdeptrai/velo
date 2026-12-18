@@ -248,12 +248,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const list = state.messagesByConversation[message.conversationId] ?? [];
       const exists = list.some((m) => m.id === message.id);
       const nextMsgTs = Date.parse(message.createdAt);
+      const nextList = exists
+        ? list.map((m) => {
+            if (m.id === message.id) return message;
+            if (message.messageType === 'system' && m.replyToId === message.id && m.replyTo) {
+              return { ...m, replyTo: { ...m.replyTo, content: message.content } };
+            }
+            return m;
+          })
+        : [...list, message];
       return {
         messagesByConversation: {
           ...state.messagesByConversation,
-          [message.conversationId]: exists
-            ? list.map((m) => (m.id === message.id ? message : m))
-            : [...list, message],
+          [message.conversationId]: nextList,
         },
         conversations: state.conversations.map((c) => {
           if (c.id !== message.conversationId) return c;
@@ -359,7 +366,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
     const onNewMessage = (message: Message) => {
       get().upsertMessage(message);
-      if (message.senderId === currentUserId) return;
+      if (message.senderId === currentUserId) {
+        get().markConversationReadLocal(message.conversationId);
+        return;
+      }
 
       const state = get();
       const activeProject = state.projects.find((p) => p.id === state.selectedProjectId);
@@ -371,12 +381,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const viewingDm = state.activeNav === 'dm' && state.selectedConversationId === message.conversationId;
       const viewingProjectChat =
         state.activeNav === 'projects' && activeProjectConvId === message.conversationId;
+      const isActivelyReading = isAppWindowFocused() && (viewingDm || viewingProjectChat);
 
-      if (!isAppWindowFocused() || (!viewingDm && !viewingProjectChat)) {
+      if (!isActivelyReading) {
         void notifyDesktop(`Tin nhắn từ ${message.sender.fullName}`, message.content);
-      }
-
-      if (!viewingDm && !viewingProjectChat) {
         const exists = state.conversations.some((c) => c.id === message.conversationId);
         if (exists) {
           set((prev) => ({
@@ -505,12 +513,62 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       void get().refreshUsers();
     };
 
+    const onMessagesRead = (payload: {
+      conversationId: string;
+      userId: string;
+      lastReadMessageId: string;
+    }) => {
+      set((state) => ({
+        conversations: state.conversations.map((c) => {
+          if (c.id !== payload.conversationId) return c;
+          return {
+            ...c,
+            unreadCount: payload.userId === currentUserId ? 0 : c.unreadCount,
+            participants: c.participants.map((p) =>
+              p.userId === payload.userId
+                ? { ...p, lastReadMessageId: payload.lastReadMessageId }
+                : p,
+            ),
+          };
+        }),
+      }));
+    };
+
+    const onNotificationRead = (payload: { notificationId: string }) => {
+      set((state) => ({
+        notifications: state.notifications.map((n) =>
+          n.id === payload.notificationId ? { ...n, isRead: true } : n,
+        ),
+      }));
+    };
+
+    const onNotificationsReadAll = () => {
+      set((state) => ({
+        notifications: state.notifications.map((n) => ({ ...n, isRead: true })),
+      }));
+    };
+
+    let hasConnectedOnce = false;
+    const onSocketConnect = () => {
+      if (!hasConnectedOnce) {
+        hasConnectedOnce = true;
+        return;
+      }
+      void Promise.all([api.listConversations(), api.listNotifications()])
+        .then(([conversations, notifications]) => {
+          set({ conversations, notifications });
+        })
+        .catch(() => {});
+    };
+
     const onDailyReportSubmitted = () => {
       set((state) => ({ dailyReportRefreshTick: state.dailyReportRefreshTick + 1 }));
     };
 
+    socket.on('connect', onSocketConnect);
     socket.on('presence_update', onPresenceUpdate);
     socket.on('new_message', onNewMessage);
+    socket.on('messages_read', onMessagesRead);
     socket.on('message_reaction_updated', onMessageReactionUpdated);
     socket.on('typing_start', onTypingStart);
     socket.on('typing_stop', onTypingStop);
@@ -519,12 +577,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     socket.on('task_assigned', onTaskAssigned);
     socket.on('task_updated', onTaskUpdated);
     socket.on('progress_reminder', onProgressReminder);
+    socket.on('notification_read', onNotificationRead);
+    socket.on('notifications_read_all', onNotificationsReadAll);
     socket.on('users_updated', onUsersUpdated);
     socket.on('daily_report_submitted', onDailyReportSubmitted);
 
     return () => {
+      socket.off('connect', onSocketConnect);
       socket.off('presence_update', onPresenceUpdate);
       socket.off('new_message', onNewMessage);
+      socket.off('messages_read', onMessagesRead);
       socket.off('message_reaction_updated', onMessageReactionUpdated);
       socket.off('typing_start', onTypingStart);
       socket.off('typing_stop', onTypingStop);
@@ -533,6 +595,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       socket.off('task_assigned', onTaskAssigned);
       socket.off('task_updated', onTaskUpdated);
       socket.off('progress_reminder', onProgressReminder);
+      socket.off('notification_read', onNotificationRead);
+      socket.off('notifications_read_all', onNotificationsReadAll);
       socket.off('users_updated', onUsersUpdated);
       socket.off('daily_report_submitted', onDailyReportSubmitted);
     };
