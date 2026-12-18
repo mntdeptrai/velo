@@ -4,6 +4,15 @@ import { cacheInvalidatePrefix } from '../config/redis.js';
 import { HttpError, type AuthUser } from '../middleware/auth.js';
 import { emitToRoom, syncUserRoomMembership } from '../socket/emitter.js';
 
+const STAGE_LABELS: Record<ProjectStage, string> = {
+  survey: 'Khảo sát',
+  quotation: 'Báo giá',
+  implementation: 'Triển khai',
+  testing: 'Kiểm thử',
+  review: 'Review',
+  completed: 'Hoàn thành',
+};
+
 export const projectInclude = {
   conversation: { select: { id: true } },
   members: {
@@ -191,6 +200,11 @@ export class ProjectService {
     });
     if (!project) throw new HttpError(404, 'Không tìm thấy dự án');
 
+    const existingMembership = await prisma.projectMember.findUnique({
+      where: { projectId_userId: { projectId, userId } },
+      select: { id: true },
+    });
+
     await prisma.$transaction(async (tx) => {
       await tx.projectMember.upsert({
         where: { projectId_userId: { projectId, userId } },
@@ -212,6 +226,21 @@ export class ProjectService {
     syncUserRoomMembership(userId, `project:${projectId}`, 'join');
     if (project.conversation) {
       syncUserRoomMembership(userId, `conversation:${project.conversation.id}`, 'join');
+    }
+
+    if (!existingMembership && userId !== actor.id) {
+      const roleLabel = projectRole === 'lead' ? 'Project Lead' : 'Thành viên';
+      const notification = await prisma.notification.create({
+        data: {
+          userId,
+          type: 'stage_changed',
+          title: `Bạn được thêm vào dự án ${project.code}`,
+          body: `${actor.fullName} đã thêm bạn vào dự án ${project.name} (${roleLabel})`,
+          referenceType: 'project',
+          referenceId: projectId,
+        },
+      });
+      emitToRoom(`user:${userId}`, 'progress_reminder', notification);
     }
 
     const updated = await prisma.project.findUnique({
@@ -298,6 +327,40 @@ export class ProjectService {
       currentStage: updated.currentStage,
       progressPercent: updated.progressPercent,
     });
+
+    const memberIds = updated.members.map((m) => m.userId);
+    const activeRecipients = await prisma.user.findMany({
+      where: {
+        isActive: true,
+        id: { not: user.id },
+        OR: [{ systemRole: 'boss' }, { id: { in: memberIds } }],
+      },
+      select: { id: true },
+    });
+    const recipients = activeRecipients.map((r) => r.id);
+
+    const fromLabel = STAGE_LABELS[project.currentStage];
+    const toLabel = STAGE_LABELS[toStage];
+    const noteSuffix = note?.trim() ? ` — ${note.trim()}` : '';
+    const title = `Dự án ${updated.code} chuyển sang ${toLabel}`;
+    const body = `${user.fullName} đã chuyển ${updated.name} từ ${fromLabel} sang ${toLabel}${noteSuffix}`;
+
+    await Promise.all(
+      recipients.map(async (recipientId) => {
+        const notification = await prisma.notification.create({
+          data: {
+            userId: recipientId,
+            type: 'stage_changed',
+            title,
+            body,
+            referenceType: 'project',
+            referenceId: projectId,
+          },
+        });
+        emitToRoom(`user:${recipientId}`, 'progress_reminder', notification);
+      }),
+    );
+
     void cacheInvalidatePrefix('analytics:overview:');
 
     return serializeProject(updated);

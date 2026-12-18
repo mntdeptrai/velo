@@ -120,7 +120,7 @@ export async function runDeadlineScan(now: Date = new Date()): Promise<void> {
     },
     include: {
       members: {
-        where: { projectRole: 'lead', user: { isActive: true } },
+        where: { user: { isActive: true } },
         select: { userId: true },
       },
     },
@@ -186,7 +186,7 @@ export async function runStaleProjectScan(now: Date = new Date()): Promise<void>
       },
       include: {
         members: {
-          where: { projectRole: 'lead', user: { isActive: true } },
+          where: { user: { isActive: true } },
           select: { userId: true },
         },
       },
