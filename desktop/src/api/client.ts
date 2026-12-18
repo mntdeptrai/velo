@@ -31,6 +31,15 @@ const FALLBACK_API_BASE = (import.meta.env.VITE_FALLBACK_API_URL || '').trim().r
 let activeApiBase = PRIMARY_API_BASE;
 let authToken: string | null = localStorage.getItem('velo_token');
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 export function isUsingFallbackBackend(): boolean {
   return Boolean(FALLBACK_API_BASE) && activeApiBase === FALLBACK_API_BASE;
 }
@@ -39,18 +48,40 @@ function shouldRetryWithFallback(status: number): boolean {
   return status === 502 || status === 503 || status === 504;
 }
 
-async function fetchEndpoint(path: string, init: RequestInit): Promise<Response> {
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(`${activeApiBase}${path}`, init);
-    if (FALLBACK_API_BASE && activeApiBase !== FALLBACK_API_BASE && shouldRetryWithFallback(response.status)) {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function fetchEndpoint(path: string, init: RequestInit): Promise<Response> {
+  const isUpload = init.body instanceof FormData;
+  const primaryTimeoutMs = isUpload ? 60_000 : FALLBACK_API_BASE ? 5_000 : 15_000;
+  const fallbackTimeoutMs = isUpload ? 60_000 : 15_000;
+
+  try {
+    const response = await fetchWithTimeout(`${activeApiBase}${path}`, init, primaryTimeoutMs);
+    if (
+      FALLBACK_API_BASE &&
+      activeApiBase !== FALLBACK_API_BASE &&
+      shouldRetryWithFallback(response.status)
+    ) {
       activeApiBase = FALLBACK_API_BASE;
-      return fetch(`${FALLBACK_API_BASE}${path}`, init);
+      return fetchWithTimeout(`${FALLBACK_API_BASE}${path}`, init, fallbackTimeoutMs);
     }
     return response;
   } catch (err) {
     if (FALLBACK_API_BASE && activeApiBase !== FALLBACK_API_BASE) {
       activeApiBase = FALLBACK_API_BASE;
-      return fetch(`${FALLBACK_API_BASE}${path}`, init);
+      return fetchWithTimeout(`${FALLBACK_API_BASE}${path}`, init, fallbackTimeoutMs);
     }
     throw err;
   }
@@ -121,7 +152,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       message = body.error || body.message || message;
     } catch {
     }
-    throw new Error(message);
+    throw new ApiError(message, response.status);
   }
 
   if (response.status === 204) {
