@@ -15,6 +15,11 @@ import {
 } from '../src/jobs/reminder.job.js';
 import { rewriteLatestManifest } from '../src/services/release.service.js';
 import { formatTicketCode } from '../src/services/ticket.service.js';
+import {
+  decryptMessageContent,
+  encryptMessageContent,
+  isEncryptedContent,
+} from '../src/lib/crypto.js';
 import { errorHandler } from '../src/middleware/error-handler.js';
 import { createRateLimiter } from '../src/middleware/rate-limit.js';
 import { createApp } from '../src/app.js';
@@ -354,5 +359,28 @@ describe('support tickets and daily report analytics', () => {
       closed: 1,
       overdue: 1,
     });
+  });
+});
+
+describe('message AES-256-GCM encryption', () => {
+  it('encrypts with random IV, decrypts UTF-8 Vietnamese text, preserves legacy plaintext, and rejects tampered ciphertext', () => {
+    const secret = 'test-message-encryption-key-32-chars-min';
+    const plain = 'Chào anh Giang, báo giá dự án RFID đã xong 100% 🚀';
+
+    const c1 = encryptMessageContent(plain, secret);
+    const c2 = encryptMessageContent(plain, secret);
+
+    expect(isEncryptedContent(c1)).toBe(true);
+    expect(c1).not.toBe(plain);
+    expect(c1).not.toBe(c2);
+    expect(decryptMessageContent(c1, secret)).toBe(plain);
+    expect(decryptMessageContent(c2, secret)).toBe(plain);
+
+    expect(decryptMessageContent('tin nhắn cũ chưa mã hóa', secret)).toBe(
+      'tin nhắn cũ chưa mã hóa',
+    );
+
+    const tampered = `${c1.slice(0, -2)}AA`;
+    expect(decryptMessageContent(tampered, secret)).toBe('[Không thể giải mã tin nhắn]');
   });
 });

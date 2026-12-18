@@ -12,6 +12,7 @@ export const env = {
   port: Number(process.env.PORT || 4000),
   databaseUrl: process.env.DATABASE_URL || '',
   jwtSecret: jwtSecret || 'velo-test-jwt-secret',
+  messageEncryptionKey: process.env.MESSAGE_ENCRYPTION_KEY || '',
   corsOrigin:
     process.env.CORS_ORIGIN ||
     'http://localhost:1420,http://tauri.localhost,https://tauri.localhost,tauri://localhost',

@@ -3,6 +3,11 @@ import path from 'node:path';
 import type { MessageType } from '@prisma/client';
 import { env } from '../config/env.js';
 import { prisma } from '../config/prisma.js';
+import {
+  decryptMessageContent,
+  decryptMessageRecord,
+  encryptMessageContent,
+} from '../lib/crypto.js';
 import { HttpError, type AuthUser } from '../middleware/auth.js';
 import { SAFE_IMAGE_EXTENSIONS, uploadDir } from '../middleware/upload.js';
 import { emitToRoom } from '../socket/emitter.js';
@@ -23,7 +28,7 @@ function serializeAttachment(msg: AttachmentRow) {
   return {
     id: msg.id,
     taskId: msg.linkedTaskId ?? '',
-    fileName: msg.content,
+    fileName: decryptMessageContent(msg.content),
     messageType: msg.messageType,
     attachmentUrl: msg.attachmentUrl ?? '',
     senderId: msg.senderId,
@@ -108,11 +113,11 @@ export class TaskAttachmentService {
       const isImage = SAFE_IMAGE_EXTENSIONS.has(ext);
       const attachmentUrl = `${env.publicBaseUrl}/api/conversations/${conversation.id}/attachments/${file.filename}`;
 
-      const created = await prisma.message.create({
+      const rawCreated = await prisma.message.create({
         data: {
           conversationId: conversation.id,
           senderId: user.id,
-          content: file.originalname,
+          content: encryptMessageContent(file.originalname),
           messageType: isImage ? 'image' : 'file',
           attachmentUrl,
           linkedTaskId: task.id,
@@ -132,6 +137,7 @@ export class TaskAttachmentService {
           reactions: true,
         },
       });
+      const created = decryptMessageRecord(rawCreated);
 
       await prisma.conversation.update({
         where: { id: conversation.id },

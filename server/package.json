@@ -11,7 +11,8 @@
     "test": "vitest run",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "create-boss": "tsx src/scripts/create-boss.ts"
+    "create-boss": "tsx src/scripts/create-boss.ts",
+    "encrypt-messages": "tsx src/scripts/encrypt-existing-messages.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.9.0",

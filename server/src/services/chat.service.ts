@@ -3,6 +3,11 @@ import path from 'node:path';
 import { Prisma, type MessageType, type ProjectStage, type TaskPriority } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { env } from '../config/env.js';
+import {
+  decryptMessageContent,
+  decryptMessageRecord,
+  encryptMessageContent,
+} from '../lib/crypto.js';
 import { HttpError, type AuthUser } from '../middleware/auth.js';
 import { SAFE_IMAGE_EXTENSIONS, uploadDir } from '../middleware/upload.js';
 import { emitToRoom, syncUserRoomMembership } from '../socket/emitter.js';
@@ -168,7 +173,7 @@ export class ChatService {
     });
 
     const hasMore = rows.length > take;
-    const items = (hasMore ? rows.slice(0, take) : rows).reverse();
+    const items = (hasMore ? rows.slice(0, take) : rows).reverse().map(decryptMessageRecord);
     return {
       items,
       nextCursor: hasMore ? rows[take].id : null,
@@ -197,17 +202,19 @@ export class ChatService {
       }
     }
 
-    const message = await prisma.message.create({
+    const plainContent = input.content.trim();
+    const rawMessage = await prisma.message.create({
       data: {
         conversationId,
         senderId: user.id,
-        content: input.content.trim(),
+        content: encryptMessageContent(plainContent),
         messageType: input.messageType ?? 'text',
         attachmentUrl: input.attachmentUrl ?? null,
         replyToId: input.replyToId ?? null,
       },
       include: messageInclude,
     });
+    const message = decryptMessageRecord(rawMessage);
 
     await Promise.all([
       prisma.conversation.update({
@@ -365,8 +372,9 @@ export class ChatService {
       where: { id: messageId },
       include: messageInclude,
     });
-    emitToRoom(`conversation:${msg.conversationId}`, 'message_reaction_updated', updated);
-    return updated!;
+    const decrypted = decryptMessageRecord(updated!);
+    emitToRoom(`conversation:${msg.conversationId}`, 'message_reaction_updated', decrypted);
+    return decrypted;
   }
 
   async togglePin(user: AuthUser, messageId: string) {
@@ -387,8 +395,9 @@ export class ChatService {
       data: { isPinned: !msg.isPinned },
       include: messageInclude,
     });
-    emitToRoom(`conversation:${msg.conversationId}`, 'message_reaction_updated', updated);
-    return updated;
+    const decrypted = decryptMessageRecord(updated);
+    emitToRoom(`conversation:${msg.conversationId}`, 'message_reaction_updated', decrypted);
+    return decrypted;
   }
 
   async recallMessage(user: AuthUser, messageId: string) {
@@ -432,7 +441,7 @@ export class ChatService {
     const updated = await prisma.message.update({
       where: { id: messageId },
       data: {
-        content: 'Tin nhắn đã được thu hồi',
+        content: encryptMessageContent('Tin nhắn đã được thu hồi'),
         messageType: 'system',
         attachmentUrl: null,
         isPinned: false,
@@ -440,8 +449,9 @@ export class ChatService {
       include: messageInclude,
     });
 
-    emitToRoom(`conversation:${msg.conversationId}`, 'message_reaction_updated', updated);
-    return updated;
+    const decrypted = decryptMessageRecord(updated);
+    emitToRoom(`conversation:${msg.conversationId}`, 'message_reaction_updated', decrypted);
+    return decrypted;
   }
 
   async convertMessageToTask(
@@ -470,24 +480,25 @@ export class ChatService {
     const task = await this.taskService.createTask(user, msg.conversation.projectId, {
       stage: input.stage,
       title: input.title,
-      description: msg.content,
+      description: decryptMessageContent(msg.content),
       priority: input.priority,
       estimateHours: input.estimateHours,
       deadline: input.deadline,
       assignees: [{ userId: input.ownerId, role: 'owner' }],
     });
 
-    const cardMessage = await prisma.message.create({
+    const rawCardMessage = await prisma.message.create({
       data: {
         conversationId: msg.conversationId,
         senderId: user.id,
-        content: `Đã giao thành task: ${task.title}`,
+        content: encryptMessageContent(`Đã giao thành task: ${task.title}`),
         messageType: 'task_card',
         linkedTaskId: task.id,
         replyToId: msg.id,
       },
       include: messageInclude,
     });
+    const cardMessage = decryptMessageRecord(rawCardMessage);
 
     await prisma.conversation.update({
       where: { id: msg.conversationId },
