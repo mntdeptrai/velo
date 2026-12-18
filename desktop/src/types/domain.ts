@@ -192,3 +192,38 @@ export interface AnalyticsOverview {
   stageBreakdown: StageBreakdownItem[];
   memberStats: MemberTaskStat[];
 }
+
+export interface DailyReport {
+  id: string;
+  userId: string;
+  reportDate: string;
+  completedWork: string;
+  nextPlan: string;
+  blockers: string;
+  createdAt: string;
+  updatedAt: string;
+  user: Pick<User, 'id' | 'fullName' | 'email' | 'avatarUrl' | 'systemRole'>;
+}
+
+export interface DailyReportDraft {
+  reportDate: string;
+  existingReport: DailyReport | null;
+  suggestedCompletedWork: string;
+  suggestedNextPlan: string;
+  summary: {
+    updatedTodayCount: number;
+    doneTodayCount: number;
+    openCount: number;
+  };
+}
+
+export interface DailyReportListResponse {
+  reportDate: string;
+  reports: DailyReport[];
+  myHistory: DailyReport[];
+  stats: {
+    totalStaff: number;
+    submittedStaffCount: number;
+    missingStaff: Pick<User, 'id' | 'fullName' | 'email' | 'avatarUrl' | 'systemRole'>[];
+  } | null;
+}

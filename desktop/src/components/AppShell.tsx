@@ -1,35 +1,26 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  ArrowDownCircle,
   Bell,
   CheckSquare,
+  ClipboardList,
   FolderKanban,
   KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
   MessageSquare,
-  Plus,
   Power,
   Search,
+  Settings,
   Users,
   X,
 } from 'lucide-react';
 import { useAuthStore } from '../stores/auth.store';
 import { useWorkspaceStore, type ActiveNav } from '../stores/workspace.store';
-import { canCreateProject, getProjectRole, isBoss } from '../lib/permissions';
-import {
-  getDeadlineHealth,
-  getInitials,
-  getQuickAccessMap,
-  pickQuickAccessColleagues,
-  pickQuickAccessProjects,
-  sortColleaguesByActivity,
-} from '../lib/workspace';
-import {
-  getAutostartEnabled,
-  setAutostartEnabled,
-  syncTaskbarBadge,
-} from '../lib/desktop';
+import { isBoss } from '../lib/permissions';
+import { getInitials } from '../lib/workspace';
+import { getAutostartEnabled, setAutostartEnabled, syncTaskbarBadge } from '../lib/desktop';
 import {
   checkAndDownloadUpdate,
   restartToApplyUpdate,
@@ -39,48 +30,36 @@ import { ChangePasswordModal } from './ChangePasswordModal';
 
 interface AppShellProps {
   children: ReactNode;
-  onOpenCreateProject: () => void;
 }
-
-const healthDotClass: Record<string, string> = {
-  overdue: 'bg-rose-500',
-  due_soon: 'bg-amber-400',
-  on_track: 'bg-emerald-500',
-  completed: 'bg-slate-400',
-  none: 'bg-slate-300',
-};
 
 const navTitleMap: Record<ActiveNav, string> = {
   dashboard: 'Tổng quan',
   projects: 'Dự án',
   'my-tasks': 'Việc của tôi',
   dm: 'Tin nhắn riêng',
+  'daily-reports': 'Báo cáo ngày',
+  notifications: 'Thông báo',
   staff: 'Nhân sự',
 };
 
-export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
+export function AppShell({ children }: AppShellProps) {
   const { user, logout } = useAuthStore();
   const {
     activeNav,
     setActiveNav,
-    projects,
-    selectedProjectId,
-    selectProject,
-    users,
-    onlineUserIds,
     conversations,
-    openDirectChat,
     notifications,
-    setNotificationsOpen,
-    openNotification,
     setQuickSearchOpen,
   } = useWorkspaceStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'profile' | 'settings' | null>(null);
   const [updateState, setUpdateState] = useState<UpdateState>({ status: 'idle', version: null });
   const [autostartEnabled, setAutostartEnabledState] = useState<boolean | null>(null);
   const [autostartSaving, setAutostartSaving] = useState(false);
+
+  const railRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -91,6 +70,24 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (railRef.current && !railRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenu(null);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openMenu]);
 
   const handleToggleAutostart = async () => {
     if (autostartEnabled === null || autostartSaving) return;
@@ -123,8 +120,6 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const bossUser = isBoss(user);
 
-  const projectUnreadById = new Map<string, number>();
-  const dmUnreadByUserId = new Map<string, number>();
   let totalProjectUnread = 0;
   let totalDmUnread = 0;
 
@@ -132,15 +127,9 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
     const count = conv.unreadCount ?? 0;
     if (count <= 0) continue;
     if (conv.type === 'project' && conv.projectId) {
-      projectUnreadById.set(conv.projectId, count);
       totalProjectUnread += count;
     } else if (conv.type === 'direct') {
       totalDmUnread += count;
-      for (const participant of conv.participants) {
-        if (participant.userId !== user?.id) {
-          dmUnreadByUserId.set(participant.userId, count);
-        }
-      }
     }
   }
 
@@ -151,387 +140,37 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
     void syncTaskbarBadge(totalTaskbarBadge);
   }, [totalTaskbarBadge]);
 
-  const navItems: { id: ActiveNav; label: string; icon: typeof FolderKanban; hidden?: boolean }[] =
-    [
-      {
-        id: 'dashboard',
-        label: bossUser ? 'Tổng quan' : 'Thống kê của tôi',
-        icon: LayoutDashboard,
-      },
-      { id: 'projects', label: 'Dự án', icon: FolderKanban },
-      { id: 'my-tasks', label: 'Việc của tôi', icon: CheckSquare },
-      { id: 'dm', label: 'Tin nhắn riêng', icon: MessageSquare },
-      { id: 'staff', label: 'Nhân sự', icon: Users, hidden: !bossUser },
-    ];
+  const navItems: {
+    id: ActiveNav;
+    label: string;
+    icon: typeof LayoutDashboard;
+    badge?: number;
+    hidden?: boolean;
+  }[] = [
+    {
+      id: 'dashboard',
+      label: bossUser ? 'Tổng quan' : 'Thống kê của tôi',
+      icon: LayoutDashboard,
+    },
+    { id: 'projects', label: 'Dự án', icon: FolderKanban, badge: totalProjectUnread },
+    { id: 'my-tasks', label: 'Việc của tôi', icon: CheckSquare },
+    { id: 'dm', label: 'Tin nhắn riêng', icon: MessageSquare, badge: totalDmUnread },
+    { id: 'daily-reports', label: 'Báo cáo ngày', icon: ClipboardList },
+    { id: 'notifications', label: 'Thông báo', icon: Bell, badge: unreadCount },
+    { id: 'staff', label: 'Nhân sự', icon: Users, hidden: !bossUser },
+  ];
 
-  const colleagues = sortColleaguesByActivity(
-    users.filter((u) => u.id !== user?.id && u.isActive),
-    conversations,
-    user?.id,
-  );
-  const quickUsage = getQuickAccessMap();
-  const quickProjects = pickQuickAccessProjects(projects, conversations, quickUsage, 4);
-  const quickColleagues = pickQuickAccessColleagues(colleagues, conversations, user?.id, quickUsage, 4);
-  const hasMoreQuickItems =
-    projects.length > quickProjects.length || colleagues.length > quickColleagues.length;
-  const recentNotifications = notifications.slice(0, 4);
+  const visibleNavItems = navItems.filter((item) => !item.hidden);
 
   const handleNavClick = (id: ActiveNav) => {
     setActiveNav(id);
+    setOpenMenu(null);
     setMobileMenuOpen(false);
   };
-
-  const handleProjectClick = (id: string) => {
-    selectProject(id);
-    setMobileMenuOpen(false);
-  };
-
-  const handleDirectClick = (id: string) => {
-    void openDirectChat(id);
-    setMobileMenuOpen(false);
-  };
-
-  const sidebarContent = (
-    <div className="flex h-full flex-col bg-white">
-      <div className="border-b border-slate-200 px-3 py-3">
-        {updateState.status === 'ready' && (
-          <button
-            type="button"
-            title={`Khởi động lại để cập nhật lên v${updateState.version ?? ''}`}
-            onClick={() => void restartToApplyUpdate()}
-            className="mb-2 w-full rounded-full bg-blue-600 px-3 py-1 text-[12px] font-medium text-white shadow-sm transition hover:bg-blue-700"
-          >
-            Restart to Update →
-          </button>
-        )}
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              setQuickSearchOpen(true);
-            }}
-            className="flex min-w-0 flex-1 items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[13px] font-medium text-slate-500 transition hover:border-slate-300 hover:bg-slate-100"
-          >
-            <span className="flex items-center gap-2">
-              <Search className="h-3.5 w-3.5 text-slate-400" />
-              Tìm nhanh...
-            </span>
-            <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-              ⌘K
-            </kbd>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:hidden"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto px-3 py-3">
-        <nav className="space-y-1">
-          {navItems
-            .filter((item) => !item.hidden)
-            .map((item) => {
-              const Icon = item.icon;
-              const active = activeNav === item.id;
-              const navUnread =
-                item.id === 'projects'
-                  ? totalProjectUnread
-                  : item.id === 'dm'
-                    ? totalDmUnread
-                    : 0;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNavClick(item.id)}
-                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[14px] font-medium transition ${
-                    active
-                      ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200/80'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon
-                    className={`h-4 w-4 shrink-0 ${active ? 'text-indigo-600' : 'text-slate-400'}`}
-                  />
-                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                  {navUnread > 0 && (
-                    <span className="min-w-[18px] rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-white tabular-nums">
-                      {formatBadgeCount(navUnread)}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-        </nav>
-
-        <div className="mt-5 mb-1.5 flex items-center justify-between px-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Truy cập nhanh
-          </span>
-          {canCreateProject(user) && (
-            <button
-              type="button"
-              title="Tạo dự án mới"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                onOpenCreateProject();
-              }}
-              className="rounded-md p-1 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600"
-            >
-              <Plus className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-
-        {quickProjects.length === 0 && quickColleagues.length === 0 ? (
-          <div className="px-2 py-2 text-[13px] text-slate-400">Chưa có mục truy cập nhanh.</div>
-        ) : (
-          <div className="space-y-0.5">
-            {quickProjects.map((project) => {
-              const selected = activeNav === 'projects' && selectedProjectId === project.id;
-              const health = getDeadlineHealth(
-                project.deadline,
-                project.currentStage === 'completed',
-              );
-              const role = getProjectRole(user, project);
-              const projectUnread = projectUnreadById.get(project.id) ?? 0;
-              return (
-                <button
-                  key={project.id}
-                  type="button"
-                  onClick={() => handleProjectClick(project.id)}
-                  className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition ${
-                    selected
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  <span
-                    className={`h-2 w-2 shrink-0 rounded-full ${healthDotClass[health] ?? 'bg-slate-300'}`}
-                  />
-                  <span className="min-w-0 flex-1 truncate">
-                    <span className={`mr-1.5 text-[11px] ${selected ? 'text-indigo-100' : 'text-slate-400'}`}>
-                      {project.code}
-                    </span>
-                    {project.name}
-                  </span>
-                  {projectUnread > 0 && (
-                    <span
-                      className={`min-w-[18px] rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none tabular-nums ${
-                        selected ? 'bg-white text-indigo-700' : 'bg-rose-500 text-white'
-                      }`}
-                    >
-                      {formatBadgeCount(projectUnread)}
-                    </span>
-                  )}
-                  {role === 'lead' && !bossUser && (
-                    <span
-                      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
-                        selected ? 'bg-indigo-500 text-white' : 'bg-sky-50 text-sky-700'
-                      }`}
-                    >
-                      Lead
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-
-            {quickColleagues.map((person) => {
-              const online = onlineUserIds.includes(person.id);
-              const dmUnread = dmUnreadByUserId.get(person.id) ?? 0;
-              return (
-                <button
-                  key={person.id}
-                  type="button"
-                  onClick={() => handleDirectClick(person.id)}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
-                >
-                  <div className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[10px] font-semibold text-slate-700">
-                    {getInitials(person.fullName)}
-                    <span
-                      className={`absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-white ${
-                        online ? 'bg-emerald-500' : 'bg-slate-300'
-                      }`}
-                    />
-                  </div>
-                  <span className="min-w-0 flex-1 truncate">{person.fullName}</span>
-                  {dmUnread > 0 && (
-                    <span className="min-w-[18px] rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-white tabular-nums">
-                      {formatBadgeCount(dmUnread)}
-                    </span>
-                  )}
-                  {person.systemRole === 'boss' && (
-                    <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
-                      Boss
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-
-            {hasMoreQuickItems && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setQuickSearchOpen(true);
-                }}
-                className="mt-1 w-full rounded-lg px-2.5 py-1 text-left text-[12px] font-medium text-indigo-600 hover:bg-indigo-50"
-              >
-                Xem thêm (⌘K)...
-              </button>
-            )}
-          </div>
-        )}
-
-        <div className="mt-5 mb-1.5 flex items-center justify-between border-t border-slate-100 px-2 pt-4">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Thông báo
-            </span>
-            {unreadCount > 0 && (
-              <span className="min-w-[18px] rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-white tabular-nums">
-                {formatBadgeCount(unreadCount)}
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              setNotificationsOpen(true);
-            }}
-            className="text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
-          >
-            Xem tất cả
-          </button>
-        </div>
-
-        {recentNotifications.length === 0 ? (
-          <div className="px-2 py-2 text-[13px] text-slate-400">Chưa có thông báo mới.</div>
-        ) : (
-          <div className="space-y-1">
-            {recentNotifications.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  openNotification(item);
-                  setMobileMenuOpen(false);
-                }}
-                className={`flex w-full items-start gap-2 rounded-lg px-2.5 py-1.5 text-left transition hover:bg-slate-100 ${
-                  item.isRead ? 'text-slate-600' : 'bg-indigo-50/60 text-slate-900'
-                }`}
-              >
-                <span
-                  className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
-                    item.isRead ? 'bg-slate-300' : 'bg-indigo-600'
-                  }`}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[12px] font-medium">{item.title}</div>
-                  <div className="truncate text-[11px] text-slate-500">{item.body}</div>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {autostartEnabled !== null && (
-        <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-white px-3.5 py-2">
-          <div className="flex min-w-0 items-center gap-2 text-[12px] font-medium text-slate-600">
-            <Power className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-            <span className="truncate">Tự khởi động cùng máy</span>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={autostartEnabled}
-            disabled={autostartSaving}
-            onClick={() => void handleToggleAutostart()}
-            title={autostartEnabled ? 'Đang bật tự khởi động cùng máy' : 'Đang tắt tự khởi động cùng máy'}
-            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
-              autostartEnabled ? 'bg-indigo-600' : 'bg-slate-300'
-            }`}
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
-                autostartEnabled ? 'translate-x-[18px]' : 'translate-x-1'
-              }`}
-            />
-          </button>
-        </div>
-      )}
-
-      <div className="flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-3.5 py-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[12px] font-semibold text-indigo-700">
-            {getInitials(user?.fullName ?? 'U')}
-          </div>
-          <div className="min-w-0">
-            <div className="truncate text-[13px] font-semibold text-slate-900">
-              {user?.fullName}
-            </div>
-            <div className="text-[11px] font-medium text-slate-500">
-              {bossUser ? 'Boss / Admin' : 'Nhân viên'}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            title="Thông báo"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              setNotificationsOpen(true);
-            }}
-            className="relative flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900"
-          >
-            <Bell className="h-4 w-4" />
-            {unreadCount > 0 && (
-              <span className="absolute top-1 right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">
-                {unreadCount > 99 ? '99+' : unreadCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            title="Đổi mật khẩu"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              setChangePasswordOpen(true);
-            }}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900"
-          >
-            <KeyRound className="h-4 w-4" />
-          </button>
-
-          <button
-            type="button"
-            title="Đăng xuất"
-            onClick={logout}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-600"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-slate-50 lg:flex-row">
+      {/* Mobile top bar */}
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 lg:hidden">
         <div className="flex items-center gap-3">
           <button
@@ -562,7 +201,7 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
               onClick={() => void restartToApplyUpdate()}
               className="rounded-full bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white shadow-sm transition hover:bg-blue-700"
             >
-              Restart to Update →
+              Cập nhật →
             </button>
           )}
           <button
@@ -576,31 +215,356 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
           <button
             type="button"
             title="Thông báo"
-            onClick={() => setNotificationsOpen(true)}
+            onClick={() => handleNavClick('notifications')}
             className="relative rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
           >
             <Bell className="h-4 w-4" />
             {unreadCount > 0 && (
               <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
-                {unreadCount > 99 ? '99+' : unreadCount}
+                {formatBadgeCount(unreadCount)}
               </span>
             )}
           </button>
         </div>
       </header>
 
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:block xl:w-72">
-        {sidebarContent}
+      {/* Desktop Zalo-style slim Icon Rail */}
+      <aside
+        ref={railRef}
+        className="relative z-30 hidden w-[68px] shrink-0 flex-col items-center border-r border-slate-200/90 bg-[#f4f6fa] py-3.5 lg:flex"
+      >
+        {/* User Avatar */}
+        <div className="relative mb-4">
+          <button
+            type="button"
+            title={user?.fullName ?? 'Tài khoản'}
+            onClick={() => setOpenMenu((prev) => (prev === 'profile' ? null : 'profile'))}
+            className={`relative flex h-10 w-10 items-center justify-center rounded-full bg-indigo-600 text-[13px] font-semibold text-white shadow-sm transition hover:bg-indigo-700 ${
+              openMenu === 'profile' ? 'ring-2 ring-indigo-300 ring-offset-2 ring-offset-[#f4f6fa]' : ''
+            }`}
+          >
+            {getInitials(user?.fullName ?? 'U')}
+            <span className="absolute -right-0.5 -bottom-0.5 h-3 w-3 rounded-full border-2 border-[#f4f6fa] bg-emerald-500" />
+          </button>
+
+          {openMenu === 'profile' && (
+            <div className="absolute top-0 left-[60px] z-50 w-64 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+              <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[13px] font-semibold text-indigo-700">
+                  {getInitials(user?.fullName ?? 'U')}
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-[13.5px] font-semibold text-slate-900">
+                    {user?.fullName}
+                  </div>
+                  <div className="truncate text-[11.5px] text-slate-500">{user?.email}</div>
+                  <span className="mt-1 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                    {bossUser ? 'Boss / Admin' : 'Nhân viên'}
+                  </span>
+                </div>
+              </div>
+              <div className="mt-2 space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setChangePasswordOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-slate-700 transition hover:bg-slate-100"
+                >
+                  <KeyRound className="h-4 w-4 text-slate-400" />
+                  Đổi mật khẩu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    logout();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-rose-600 transition hover:bg-rose-50"
+                >
+                  <LogOut className="h-4 w-4" />
+                  Đăng xuất
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Main navigation icons */}
+        <nav className="flex flex-1 flex-col items-center gap-1.5">
+          {visibleNavItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeNav === item.id;
+            const badge = item.badge ?? 0;
+
+            return (
+              <div key={item.id} className="group relative flex items-center justify-center">
+                {active && (
+                  <span className="absolute -left-[12px] h-6 w-1 rounded-r-full bg-indigo-600" />
+                )}
+                <button
+                  type="button"
+                  aria-label={item.label}
+                  onClick={() => handleNavClick(item.id)}
+                  className={`relative flex h-11 w-11 items-center justify-center rounded-xl transition ${
+                    active
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-white hover:text-indigo-600 hover:shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                  }`}
+                >
+                  <Icon className="h-[20px] w-[20px]" />
+                  {badge > 0 && (
+                    <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-[#f4f6fa] bg-rose-500 px-1 text-[10px] font-bold leading-none text-white tabular-nums">
+                      {formatBadgeCount(badge)}
+                    </span>
+                  )}
+                </button>
+                <div className="pointer-events-none absolute left-[56px] z-40 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100">
+                  {item.label}
+                </div>
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* Bottom utility icons */}
+        <div className="mt-auto flex flex-col items-center gap-1.5 pt-3">
+          {updateState.status === 'ready' && (
+            <div className="group relative flex items-center justify-center">
+              <button
+                type="button"
+                aria-label={`Cập nhật lên v${updateState.version ?? ''}`}
+                onClick={() => void restartToApplyUpdate()}
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm transition hover:bg-blue-700"
+              >
+                <ArrowDownCircle className="h-5 w-5" />
+              </button>
+              <div className="pointer-events-none absolute left-[54px] z-40 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100">
+                Khởi động lại để cập nhật v{updateState.version ?? ''}
+              </div>
+            </div>
+          )}
+
+          <div className="group relative flex items-center justify-center">
+            <button
+              type="button"
+              aria-label="Tìm nhanh (⌘K)"
+              onClick={() => {
+                setOpenMenu(null);
+                setQuickSearchOpen(true);
+              }}
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 transition hover:bg-white hover:text-indigo-600 hover:shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+            >
+              <Search className="h-[19px] w-[19px]" />
+            </button>
+            <div className="pointer-events-none absolute left-[54px] z-40 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100">
+              Tìm nhanh (⌘K)
+            </div>
+          </div>
+
+          <div className="relative flex items-center justify-center">
+            <div className="group relative flex items-center justify-center">
+              <button
+                type="button"
+                aria-label="Cài đặt"
+                onClick={() => setOpenMenu((prev) => (prev === 'settings' ? null : 'settings'))}
+                className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                  openMenu === 'settings'
+                    ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200'
+                    : 'text-slate-600 hover:bg-white hover:text-indigo-600 hover:shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                }`}
+              >
+                <Settings className="h-[19px] w-[19px]" />
+              </button>
+              {openMenu !== 'settings' && (
+                <div className="pointer-events-none absolute left-[54px] z-40 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100">
+                  Cài đặt
+                </div>
+              )}
+            </div>
+
+            {openMenu === 'settings' && (
+              <div className="absolute bottom-0 left-[58px] z-50 w-64 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+                <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2.5">
+                  <img
+                    src="/logo.png"
+                    alt="Nhật Minh Alo"
+                    className="h-6 w-auto max-w-[140px] object-contain object-left"
+                  />
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+                    Alo
+                  </span>
+                </div>
+
+                {autostartEnabled !== null && (
+                  <div className="mb-1.5 flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-2">
+                    <div className="flex min-w-0 items-center gap-2 text-[12.5px] font-medium text-slate-700">
+                      <Power className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <span className="truncate">Tự khởi động</span>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={autostartEnabled}
+                      disabled={autostartSaving}
+                      onClick={() => void handleToggleAutostart()}
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+                        autostartEnabled ? 'bg-indigo-600' : 'bg-slate-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                          autostartEnabled ? 'translate-x-[18px]' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                )}
+
+                <div className="space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      setChangePasswordOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-slate-700 transition hover:bg-slate-100"
+                  >
+                    <KeyRound className="h-4 w-4 text-slate-400" />
+                    Đổi mật khẩu
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      logout();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-rose-600 transition hover:bg-rose-50"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    Đăng xuất
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       </aside>
 
+      {/* Mobile slide-over drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
             className="fixed inset-0 bg-slate-950/40 backdrop-blur-[1px]"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 h-full w-72 max-w-[85vw] border-r border-slate-200 bg-white shadow-xl">
-            {sidebarContent}
+          <aside className="relative z-10 flex h-full w-64 max-w-[85vw] flex-col border-r border-slate-200 bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+              <img
+                src="/logo.png"
+                alt="Nhật Minh Alo"
+                className="h-7 w-auto max-w-[150px] object-contain object-left"
+              />
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+              {visibleNavItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeNav === item.id;
+                const badge = item.badge ?? 0;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNavClick(item.id)}
+                    className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[14px] font-medium transition ${
+                      active
+                        ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200/80'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Icon
+                      className={`h-4 w-4 shrink-0 ${active ? 'text-indigo-600' : 'text-slate-400'}`}
+                    />
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    {badge > 0 && (
+                      <span className="min-w-[18px] rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-white tabular-nums">
+                        {formatBadgeCount(badge)}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="border-t border-slate-200 p-3">
+              {autostartEnabled !== null && (
+                <div className="mb-2 flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-2">
+                  <span className="text-[12.5px] font-medium text-slate-700">Tự khởi động</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={autostartEnabled}
+                    disabled={autostartSaving}
+                    onClick={() => void handleToggleAutostart()}
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                      autostartEnabled ? 'bg-indigo-600' : 'bg-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                        autostartEnabled ? 'translate-x-[18px]' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[12px] font-semibold text-indigo-700">
+                    {getInitials(user?.fullName ?? 'U')}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="truncate text-[13px] font-semibold text-slate-900">
+                      {user?.fullName}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {bossUser ? 'Boss / Admin' : 'Nhân viên'}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    title="Đổi mật khẩu"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setChangePasswordOpen(true);
+                    }}
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                  >
+                    <KeyRound className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    title="Đăng xuất"
+                    onClick={logout}
+                    className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+                  >
+                    <LogOut className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
           </aside>
         </div>
       )}

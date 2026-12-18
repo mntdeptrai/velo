@@ -10,7 +10,8 @@ import { ProjectWorkspacePage } from './pages/ProjectWorkspacePage';
 import { MyTasksPage } from './pages/MyTasksPage';
 import { DirectMessagesPage } from './pages/DirectMessagesPage';
 import { StaffPage } from './pages/StaffPage';
-import { NotificationsDrawer } from './components/NotificationsDrawer';
+import { NotificationsPage } from './pages/NotificationsPage';
+import { DailyReportsPage } from './pages/DailyReportsPage';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { CreateTaskModal, ProjectFormModal } from './components/ProjectModals';
 
@@ -83,7 +84,7 @@ export function App() {
 
   return (
     <>
-      <AppShell onOpenCreateProject={() => setCreateProjectOpen(true)}>
+      <AppShell>
         {activeNav === 'dashboard' && (
           <DashboardPage onOpenCreateProject={() => setCreateProjectOpen(true)} />
         )}
@@ -92,10 +93,11 @@ export function App() {
         )}
         {activeNav === 'my-tasks' && <MyTasksPage />}
         {activeNav === 'dm' && <DirectMessagesPage />}
+        {activeNav === 'daily-reports' && <DailyReportsPage />}
+        {activeNav === 'notifications' && <NotificationsPage />}
         {activeNav === 'staff' && isBoss(user) && <StaffPage />}
       </AppShell>
 
-      <NotificationsDrawer />
       <QuickSearchModal />
       {createProjectOpen && <ProjectFormModal onClose={() => setCreateProjectOpen(false)} />}
       {quickTaskOpen && activeProject && (

@@ -95,6 +95,7 @@ model User {
   sentMessages              Message[]
   messageReactions          MessageReaction[]
   notifications             Notification[]
+  dailyReports              DailyReport[]
 
   @@index([isActive])
   @@map("users")
@@ -283,4 +284,21 @@ model Notification {
 
   @@index([userId, isRead, createdAt])
   @@map("notifications")
+}
+
+model DailyReport {
+  id            String   @id @default(uuid())
+  userId        String   @map("user_id")
+  reportDate    String   @map("report_date")
+  completedWork String   @map("completed_work")
+  nextPlan      String   @default("") @map("next_plan")
+  blockers      String   @default("")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, reportDate])
+  @@index([reportDate])
+  @@map("daily_reports")
 }

@@ -6,6 +6,7 @@ import { env } from '../config/env.js';
 import { prisma } from '../config/prisma.js';
 import { uploadDir } from '../middleware/upload.js';
 import { emitToRoom } from '../socket/emitter.js';
+import { getVietnamDateKey } from '../services/daily-report.service.js';
 
 export type ReminderWindow = 'overdue' | '2h' | '24h' | null;
 
@@ -255,19 +256,36 @@ export async function runMorningDigest(now: Date = new Date()): Promise<void> {
 }
 
 export async function runEveningCheckin(now: Date = new Date()): Promise<void> {
-  const dayKey = now.toISOString().slice(0, 10);
-  const openTaskCounts = await getOpenTaskCountsByStaff();
+  const dayKey = getVietnamDateKey(now);
+  const [openTaskCounts, activeStaff, submittedToday] = await Promise.all([
+    getOpenTaskCountsByStaff(),
+    prisma.user.findMany({
+      where: { isActive: true, systemRole: 'staff' },
+      select: { id: true },
+    }),
+    prisma.dailyReport.findMany({
+      where: { reportDate: dayKey },
+      select: { userId: true },
+    }),
+  ]);
 
-  for (const [userId, openTasks] of openTaskCounts.entries()) {
-    if (openTasks === 0) continue;
+  const submittedIds = new Set(submittedToday.map((r) => r.userId));
+
+  for (const staff of activeStaff) {
+    if (submittedIds.has(staff.id)) continue;
+    const openTasks = openTaskCounts.get(staff.id) ?? 0;
+    const body =
+      openTasks > 0
+        ? `Bạn còn ${openTasks} task đang mở. Hãy nộp báo cáo công việc cuối ngày trước khi nghỉ.`
+        : 'Đừng quên nộp báo cáo công việc hôm nay trước khi kết thúc ngày làm việc.';
     await dispatchDeduplicatedNotification({
-      userId,
+      userId: staff.id,
       type: 'daily_digest',
-      title: 'Cập nhật tiến độ cuối ngày (17:00)',
-      body: `Vui lòng cập nhật % hoàn thành cho ${openTasks} task đang mở trước khi nghỉ.`,
+      title: 'Nhắc nộp báo cáo cuối ngày (17:00)',
+      body,
       referenceType: 'task',
-      referenceId: 'my-tasks',
-      dedupKey: `digest:evening:${dayKey}:${userId}`,
+      referenceId: 'daily-reports',
+      dedupKey: `digest:evening:${dayKey}:${staff.id}`,
     });
   }
 }

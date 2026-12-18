@@ -15,7 +15,14 @@ import type {
   User,
 } from '../types/domain';
 
-export type ActiveNav = 'dashboard' | 'projects' | 'my-tasks' | 'dm' | 'staff';
+export type ActiveNav =
+  | 'dashboard'
+  | 'projects'
+  | 'my-tasks'
+  | 'dm'
+  | 'daily-reports'
+  | 'notifications'
+  | 'staff';
 
 interface WorkspaceState {
   activeNav: ActiveNav;
@@ -38,6 +45,7 @@ interface WorkspaceState {
   analytics: AnalyticsOverview | null;
   onlineUserIds: string[];
   typingByConversation: Record<string, string[]>;
+  dailyReportRefreshTick: number;
   loadingWorkspace: boolean;
   error: string | null;
 
@@ -88,6 +96,7 @@ const initialWorkspaceData = {
   analytics: null as AnalyticsOverview | null,
   onlineUserIds: [] as string[],
   typingByConversation: {} as Record<string, string[]>,
+  dailyReportRefreshTick: 0,
   loadingWorkspace: false,
   error: null as string | null,
 };
@@ -302,6 +311,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       state.setActiveNav('dashboard');
     } else if (item.referenceId === 'my-tasks') {
       state.setActiveNav('my-tasks');
+    } else if (item.referenceId === 'daily-reports') {
+      state.setActiveNav('daily-reports');
     } else if (item.referenceType === 'project') {
       state.selectProject(item.referenceId);
     } else if (item.referenceType === 'message') {
@@ -494,6 +505,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       void get().refreshUsers();
     };
 
+    const onDailyReportSubmitted = () => {
+      set((state) => ({ dailyReportRefreshTick: state.dailyReportRefreshTick + 1 }));
+    };
+
     socket.on('presence_update', onPresenceUpdate);
     socket.on('new_message', onNewMessage);
     socket.on('message_reaction_updated', onMessageReactionUpdated);
@@ -505,6 +520,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     socket.on('task_updated', onTaskUpdated);
     socket.on('progress_reminder', onProgressReminder);
     socket.on('users_updated', onUsersUpdated);
+    socket.on('daily_report_submitted', onDailyReportSubmitted);
 
     return () => {
       socket.off('presence_update', onPresenceUpdate);
@@ -518,6 +534,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       socket.off('task_updated', onTaskUpdated);
       socket.off('progress_reminder', onProgressReminder);
       socket.off('users_updated', onUsersUpdated);
+      socket.off('daily_report_submitted', onDailyReportSubmitted);
     };
   },
 }));

@@ -1,6 +1,9 @@
 import type {
   AnalyticsOverview,
   Conversation,
+  DailyReport,
+  DailyReportDraft,
+  DailyReportListResponse,
   Message,
   NotificationItem,
   Project,
@@ -385,4 +388,28 @@ export const api = {
     request<void>('/notifications/read-all', { method: 'PATCH' }),
 
   getAnalyticsOverview: () => request<AnalyticsOverview>('/analytics/overview'),
+
+  getDailyReportDraft: (date?: string) => {
+    const query = date ? `?date=${encodeURIComponent(date)}` : '';
+    return request<DailyReportDraft>(`/daily-reports/draft${query}`);
+  },
+
+  listDailyReports: (params?: { date?: string; userId?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.date) query.set('date', params.date);
+    if (params?.userId) query.set('userId', params.userId);
+    const qs = query.toString();
+    return request<DailyReportListResponse>(`/daily-reports${qs ? `?${qs}` : ''}`);
+  },
+
+  upsertDailyReport: (payload: {
+    reportDate?: string;
+    completedWork: string;
+    nextPlan?: string;
+    blockers?: string;
+  }) =>
+    request<DailyReport>('/daily-reports', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
 };

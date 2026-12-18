@@ -11,6 +11,7 @@ import { ChatService } from '../services/chat.service.js';
 import { NotificationService } from '../services/notification.service.js';
 import { AnalyticsService } from '../services/analytics.service.js';
 import { ReleaseService } from '../services/release.service.js';
+import { DailyReportService } from '../services/daily-report.service.js';
 import { AuthController } from '../controllers/auth.controller.js';
 import { UserController } from '../controllers/user.controller.js';
 import { ProjectController } from '../controllers/project.controller.js';
@@ -22,6 +23,7 @@ import { MessageController } from '../controllers/message.controller.js';
 import { NotificationController } from '../controllers/notification.controller.js';
 import { AnalyticsController } from '../controllers/analytics.controller.js';
 import { ReleaseController } from '../controllers/release.controller.js';
+import { DailyReportController } from '../controllers/daily-report.controller.js';
 
 export function createApiRouter(): Router {
   const router = Router();
@@ -35,6 +37,7 @@ export function createApiRouter(): Router {
   const notificationService = new NotificationService();
   const analyticsService = new AnalyticsService();
   const releaseService = new ReleaseService();
+  const dailyReportService = new DailyReportService();
 
   const authController = new AuthController(authService);
   const userController = new UserController(userService);
@@ -47,6 +50,7 @@ export function createApiRouter(): Router {
   const notificationController = new NotificationController(notificationService);
   const analyticsController = new AnalyticsController(analyticsService);
   const releaseController = new ReleaseController(releaseService);
+  const dailyReportController = new DailyReportController(dailyReportService);
 
   router.get('/releases/latest.json', releaseController.latest);
   router.get('/releases/assets/:assetId', releaseController.downloadAsset);
@@ -129,6 +133,10 @@ export function createApiRouter(): Router {
   router.get('/notifications', requireAuth, notificationController.list);
   router.patch('/notifications/read-all', requireAuth, notificationController.markAllRead);
   router.patch('/notifications/:id/read', requireAuth, notificationController.markRead);
+
+  router.get('/daily-reports/draft', requireAuth, dailyReportController.draft);
+  router.get('/daily-reports', requireAuth, dailyReportController.list);
+  router.put('/daily-reports', requireAuth, dailyReportController.upsert);
 
   return router;
 }

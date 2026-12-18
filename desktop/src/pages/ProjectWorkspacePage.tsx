@@ -5,6 +5,7 @@ import {
   History,
   MessageSquare,
   Plus,
+  Search,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -12,13 +13,21 @@ import { api } from '../api/client';
 import { useAuthStore } from '../stores/auth.store';
 import { useWorkspaceStore } from '../stores/workspace.store';
 import {
+  canCreateProject,
   canDeleteProject,
   canManageMembers,
   canManageProject,
   canManageTasks,
   canPinOrConvertMessage,
+  getProjectRole,
+  isBoss,
 } from '../lib/permissions';
-import { formatShortDate, PROJECT_STAGES } from '../lib/workspace';
+import {
+  formatShortDate,
+  getDeadlineHealth,
+  PROJECT_STAGES,
+  sortProjectsByActivity,
+} from '../lib/workspace';
 import type { Message, ProjectStage, Task } from '../types/domain';
 import { ProjectChatPane } from '../components/ProjectChatPane';
 import {
@@ -41,11 +50,20 @@ const priorityBadge: Record<string, string> = {
   low: 'bg-slate-100 text-slate-500',
 };
 
+const healthDotClass: Record<string, string> = {
+  overdue: 'bg-rose-500',
+  due_soon: 'bg-amber-400',
+  on_track: 'bg-emerald-500',
+  completed: 'bg-slate-400',
+  none: 'bg-slate-300',
+};
+
 export function ProjectWorkspacePage({ onOpenCreateProject }: ProjectWorkspacePageProps) {
   const { user } = useAuthStore();
   const {
     projects,
     selectedProjectId,
+    selectProject,
     projectTasks,
     projectStageLogs,
     conversations,
@@ -54,6 +72,7 @@ export function ProjectWorkspacePage({ onOpenCreateProject }: ProjectWorkspacePa
     refreshProjects,
   } = useWorkspaceStore();
 
+  const [projectSearch, setProjectSearch] = useState('');
   const [editProjectOpen, setEditProjectOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
@@ -64,25 +83,136 @@ export function ProjectWorkspacePage({ onOpenCreateProject }: ProjectWorkspacePa
   const [mobilePane, setMobilePane] = useState<'tasks' | 'chat'>('tasks');
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const bossUser = isBoss(user);
+  const projectUnreadById = new Map<string, number>();
+  for (const conv of conversations) {
+    if (conv.type === 'project' && conv.projectId && (conv.unreadCount ?? 0) > 0) {
+      projectUnreadById.set(conv.projectId, conv.unreadCount ?? 0);
+    }
+  }
+
+  const sortedProjects = sortProjectsByActivity(projects, conversations).filter((p) => {
+    const q = projectSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      p.name.toLowerCase().includes(q) ||
+      p.code.toLowerCase().includes(q) ||
+      p.clientName.toLowerCase().includes(q)
+    );
+  });
+
   const project = projects.find((p) => p.id === selectedProjectId) ?? null;
+
+  const projectListPanel = (
+    <div
+      className={`${
+        project ? 'hidden md:flex' : 'flex'
+      } w-full shrink-0 flex-col border-r border-slate-200 bg-white md:w-64`}
+    >
+      <div className="border-b border-slate-200 px-3.5 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[14px] font-semibold text-slate-900">
+            Dự án ({sortedProjects.length})
+          </div>
+          {canCreateProject(user) && (
+            <button
+              type="button"
+              title="Tạo dự án mới"
+              onClick={onOpenCreateProject}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 transition hover:bg-indigo-100"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+        <div className="relative mt-2">
+          <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-400" />
+          <input
+            value={projectSearch}
+            onChange={(e) => setProjectSearch(e.target.value)}
+            placeholder="Tìm dự án..."
+            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-8 text-[13px] text-slate-900 outline-none focus:border-indigo-600 focus:bg-white"
+          />
+        </div>
+      </div>
+
+      <div className="flex-1 space-y-1 overflow-y-auto p-2">
+        {sortedProjects.length === 0 ? (
+          <div className="px-2 py-6 text-center text-[13px] text-slate-400">
+            {projectSearch.trim() ? 'Không tìm thấy dự án.' : 'Chưa có dự án nào.'}
+          </div>
+        ) : (
+          sortedProjects.map((item) => {
+            const isSelected = project?.id === item.id;
+            const health = getDeadlineHealth(item.deadline, item.currentStage === 'completed');
+            const role = getProjectRole(user, item);
+            const unread = projectUnreadById.get(item.id) ?? 0;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => selectProject(item.id)}
+                className={`flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${
+                  isSelected
+                    ? 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200/80'
+                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <span
+                  className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                    healthDotClass[health] ?? 'bg-slate-300'
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="truncate text-[13px] font-semibold leading-snug">
+                      {item.name}
+                    </span>
+                    {unread > 0 && (
+                      <span className="min-w-[18px] shrink-0 rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-white tabular-nums">
+                        {unread > 99 ? '99+' : unread}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400">
+                    <span className="truncate">{item.code}</span>
+                    <span>·</span>
+                    <span className="shrink-0 tabular-nums">{item.progressPercent}%</span>
+                    {role === 'lead' && !bossUser && (
+                      <span className="ml-auto shrink-0 rounded bg-sky-50 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase leading-none text-sky-700">
+                        Lead
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
 
   if (!project) {
     return (
-      <div className="flex h-full flex-col items-center justify-center bg-slate-50 p-8 text-center">
-        <p className="text-[16px] font-semibold text-slate-700">Chưa chọn dự án nào</p>
-        <p className="mt-1 text-[14px] text-slate-500">
-          Chọn một dự án ở thanh bên trái hoặc tạo dự án mới (nếu bạn là Boss).
-        </p>
-        {canManageMembers(user) && (
-          <button
-            type="button"
-            onClick={onOpenCreateProject}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-[14px] font-medium text-white hover:bg-indigo-700"
-          >
-            <Plus className="h-4 w-4" />
-            Tạo dự án mới
-          </button>
-        )}
+      <div className="flex h-full overflow-hidden bg-slate-50">
+        {projectListPanel}
+        <div className="hidden flex-1 flex-col items-center justify-center p-8 text-center md:flex">
+          <p className="text-[16px] font-semibold text-slate-700">Chưa chọn dự án nào</p>
+          <p className="mt-1 text-[14px] text-slate-500">
+            Chọn một dự án ở danh sách bên trái hoặc tạo dự án mới (nếu bạn là Boss).
+          </p>
+          {canManageMembers(user) && (
+            <button
+              type="button"
+              onClick={onOpenCreateProject}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-[14px] font-medium text-white hover:bg-indigo-700"
+            >
+              <Plus className="h-4 w-4" />
+              Tạo dự án mới
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -118,7 +248,9 @@ export function ProjectWorkspacePage({ onOpenCreateProject }: ProjectWorkspacePa
   };
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-slate-50 xl:flex-row">
+    <div className="flex h-full w-full overflow-hidden bg-slate-50">
+      {projectListPanel}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-slate-50 xl:flex-row">
       <div className="flex shrink-0 border-b border-slate-200 bg-white p-1.5 xl:hidden">
         <button
           type="button"
@@ -384,6 +516,7 @@ export function ProjectWorkspacePage({ onOpenCreateProject }: ProjectWorkspacePa
           onClose={() => selectTask(null)}
         />
       )}
+      </div>
     </div>
   );
 }
