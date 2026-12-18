@@ -472,7 +472,7 @@ export function ProjectWorkspacePage({ onOpenCreateProject }: ProjectWorkspacePa
       >
         <ProjectChatPane
           conversationId={conversationId}
-          title={`Chat Dự án — ${project.code}`}
+          title="Chat Dự án"
           canPinAndConvert={allowChatAdmin}
           onConvertToTask={(msg) => setConvertMsg(msg)}
           onOpenTaskCard={(taskId) => selectTask(taskId)}

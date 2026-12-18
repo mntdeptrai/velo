@@ -401,9 +401,8 @@ export function ProjectChatPane({
       onDragOver={(e) => e.preventDefault()}
       onDrop={handleDrop}
     >
-      <div className="flex h-13 shrink-0 items-center justify-between border-b border-slate-200 px-4">
+      <div className="flex h-13 shrink-0 items-center border-b border-slate-200 px-4">
         <div className="truncate text-sm font-bold text-slate-900">{title}</div>
-        <span className="text-[11px] text-slate-400">Kéo thả file · Chuột phải để thao tác</span>
       </div>
 
       {pinnedMessages.length > 0 && (
