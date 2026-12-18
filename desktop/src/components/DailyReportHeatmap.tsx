@@ -20,6 +20,8 @@ const MONTH_LABELS = [
   'Th12',
 ];
 
+const WEEKDAY_ROW_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
 const WEEKDAY_FULL = [
   'Chủ nhật',
   'Thứ Hai',
@@ -56,8 +58,9 @@ export function DailyReportHeatmap({ todayDate, submittedDates }: DailyReportHea
   const { weeks, monthHeaders, totalInRange } = useMemo(() => {
     const today = parseDateKey(todayDate);
     const endOfWeek = new Date(today.getTime());
-    const daysToSaturday = 6 - today.getUTCDay();
-    endOfWeek.setUTCDate(endOfWeek.getUTCDate() + daysToSaturday);
+    const monIdx = (today.getUTCDay() + 6) % 7;
+    const daysToSunday = 6 - monIdx;
+    endOfWeek.setUTCDate(endOfWeek.getUTCDate() + daysToSunday);
 
     const totalWeeks = 53;
     const startDate = new Date(endOfWeek.getTime());
@@ -132,13 +135,11 @@ export function DailyReportHeatmap({ todayDate, submittedDates }: DailyReportHea
 
           <div className="flex items-start gap-1.5">
             <div className="flex w-6 shrink-0 flex-col gap-[3px] pt-[1px] text-[10px] font-medium text-slate-400">
-              <span className="h-[12px]" />
-              <span className="flex h-[12px] items-center">T2</span>
-              <span className="h-[12px]" />
-              <span className="flex h-[12px] items-center">T4</span>
-              <span className="h-[12px]" />
-              <span className="flex h-[12px] items-center">T6</span>
-              <span className="h-[12px]" />
+              {WEEKDAY_ROW_LABELS.map((label) => (
+                <span key={label} className="flex h-[12px] items-center">
+                  {label}
+                </span>
+              ))}
             </div>
 
             <div className="flex gap-[3px]">
