@@ -1,5 +1,106 @@
 let sharedAudioCtx: AudioContext | null = null;
 let audioUnlockBound = false;
+let fallbackChimeUrl: string | null = null;
+let focusTrackingBound = false;
+let nativeWindowFocused = true;
+
+export function initWindowFocusTracking(): void {
+  if (typeof window === 'undefined' || focusTrackingBound) return;
+  focusTrackingBound = true;
+  nativeWindowFocused = !document.hidden && document.hasFocus();
+
+  window.addEventListener('focus', () => {
+    nativeWindowFocused = true;
+  });
+  window.addEventListener('blur', () => {
+    nativeWindowFocused = false;
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      nativeWindowFocused = false;
+    }
+  });
+
+  if (isTauriDesktop()) {
+    void import('@tauri-apps/api/window')
+      .then(async ({ getCurrentWindow }) => {
+        const win = getCurrentWindow();
+        nativeWindowFocused = await win.isFocused().catch(() => nativeWindowFocused);
+        await win.onFocusChanged(({ payload }) => {
+          nativeWindowFocused = payload;
+        });
+      })
+      .catch(() => {});
+  }
+}
+
+export function isAppWindowFocused(): boolean {
+  if (typeof document === 'undefined') return false;
+  return !document.hidden && document.hasFocus() && nativeWindowFocused;
+}
+
+function getFallbackChimeUrl(): string | null {
+  if (typeof window === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') {
+    return null;
+  }
+  if (fallbackChimeUrl) return fallbackChimeUrl;
+
+  const sampleRate = 22050;
+  const durationSec = 0.32;
+  const numSamples = Math.floor(sampleRate * durationSec);
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i += 1) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples * 2, true);
+
+  for (let i = 0; i < numSamples; i += 1) {
+    const t = i / sampleRate;
+    let sample = 0;
+    if (t < 0.14) {
+      const env = Math.min(1, t / 0.012) * Math.exp(-t * 18);
+      sample += Math.sin(2 * Math.PI * 880 * t) * env * 0.35;
+    }
+    if (t >= 0.1) {
+      const dt = t - 0.1;
+      const env = Math.min(1, dt / 0.012) * Math.exp(-dt * 14);
+      sample += Math.sin(2 * Math.PI * 1174.66 * dt) * env * 0.35;
+    }
+    const clamped = Math.max(-1, Math.min(1, sample));
+    view.setInt16(44 + i * 2, Math.round(clamped * 32767), true);
+  }
+
+  fallbackChimeUrl = URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+  return fallbackChimeUrl;
+}
+
+function playFallbackHtmlAudio(): void {
+  try {
+    const url = getFallbackChimeUrl();
+    if (!url || typeof Audio === 'undefined') return;
+    const audio = new Audio(url);
+    audio.volume = 0.85;
+    void audio.play().catch(() => {});
+  } catch {
+  }
+}
 
 function getOrCreateAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -31,9 +132,16 @@ export function unlockNotificationAudio(): void {
 export async function playNotificationSound(): Promise<void> {
   try {
     const ctx = getOrCreateAudioContext();
-    if (!ctx) return;
+    if (!ctx) {
+      playFallbackHtmlAudio();
+      return;
+    }
     if (ctx.state === 'suspended') {
       await ctx.resume();
+    }
+    if (ctx.state !== 'running') {
+      playFallbackHtmlAudio();
+      return;
     }
     const now = ctx.currentTime;
 
@@ -43,7 +151,7 @@ export async function playNotificationSound(): Promise<void> {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, start);
       gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(0.12, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.3, start + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -51,9 +159,10 @@ export async function playNotificationSound(): Promise<void> {
       osc.stop(start + duration);
     };
 
-    playTone(880, now, 0.13);
-    playTone(1174.66, now + 0.11, 0.18);
+    playTone(880, now, 0.14);
+    playTone(1174.66, now + 0.1, 0.2);
   } catch {
+    playFallbackHtmlAudio();
   }
 }
 
@@ -96,7 +205,9 @@ export async function notifyDesktop(title: string, body: string): Promise<boolea
       const mod = await import('@tauri-apps/plugin-notification');
       const granted = await ensureNotificationPermission();
       if (granted) {
-        mod.sendNotification({ title, body, sound: 'default' });
+        const isWindows =
+          typeof navigator !== 'undefined' && /windows/i.test(navigator.userAgent);
+        mod.sendNotification({ title, body, sound: isWindows ? 'Default' : 'default' });
         return true;
       }
     } catch {

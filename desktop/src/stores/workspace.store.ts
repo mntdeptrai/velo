@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { api } from '../api/client';
 import { connectSocket } from '../api/socket';
-import { notifyDesktop } from '../lib/desktop';
+import { isAppWindowFocused, notifyDesktop } from '../lib/desktop';
 import { recordQuickAccess } from '../lib/workspace';
 import type {
   AnalyticsOverview,
@@ -372,7 +372,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const viewingProjectChat =
         state.activeNav === 'projects' && activeProjectConvId === message.conversationId;
 
-      if (document.hidden || (!viewingDm && !viewingProjectChat)) {
+      if (!isAppWindowFocused() || (!viewingDm && !viewingProjectChat)) {
         void notifyDesktop(`Tin nhắn từ ${message.sender.fullName}`, message.content);
       }
 
