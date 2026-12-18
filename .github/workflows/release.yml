@@ -97,7 +97,7 @@ jobs:
         with:
           projectPath: desktop
           tagName: v__VERSION__
-          releaseName: 'Nhật Minh Alo v__VERSION__'
+          releaseName: 'Nhật Minh Discussing v__VERSION__'
           releaseBody: 'Cross-platform desktop builds for macOS, Windows, and Linux.'
           releaseDraft: false
           prerelease: false

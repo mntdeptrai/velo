@@ -292,7 +292,7 @@ async function renderBadgePngBytes(count: number): Promise<Uint8Array | null> {
 
 export async function syncTaskbarBadge(count: number): Promise<void> {
   if (typeof document !== 'undefined') {
-    document.title = count > 0 ? `(${count > 99 ? '99+' : count}) Nhật Minh Alo` : 'Nhật Minh Alo';
+    document.title = count > 0 ? `(${count > 99 ? '99+' : count}) Nhật Minh Discussing` : 'Nhật Minh Discussing';
   }
   if (!isTauriDesktop()) return;
 

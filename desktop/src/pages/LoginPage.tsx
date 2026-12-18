@@ -23,7 +23,7 @@ export function LoginPage() {
         <div className="mb-6 flex flex-col items-center">
           <img
             src="/logo.png"
-            alt="Nhật Minh Alo"
+            alt="Nhật Minh Discussing"
             className="h-14 w-auto max-w-full object-contain"
           />
         </div>

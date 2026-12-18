@@ -189,7 +189,7 @@ export function AppShell({ children }: AppShellProps) {
           <div className="flex items-center gap-2">
             <img
               src="/logo-icon.png"
-              alt="Nhật Minh Alo"
+              alt="Nhật Minh Discussing"
               className="h-7 w-7 rounded-lg object-contain"
             />
             <span className="text-[15px] font-semibold text-slate-900">
@@ -394,7 +394,7 @@ export function AppShell({ children }: AppShellProps) {
                 <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2.5">
                   <img
                     src="/logo.png"
-                    alt="Nhật Minh Alo"
+                    alt="Nhật Minh Discussing"
                     className="h-6 w-auto max-w-[140px] object-contain object-left"
                   />
                   <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
@@ -468,7 +468,7 @@ export function AppShell({ children }: AppShellProps) {
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
               <img
                 src="/logo.png"
-                alt="Nhật Minh Alo"
+                alt="Nhật Minh Discussing"
                 className="h-7 w-auto max-w-[150px] object-contain object-left"
               />
               <button

@@ -68,13 +68,13 @@ fn main() {
                 }
                 mark_autostart_initialized(handle);
             }
-            let open_item = MenuItem::with_id(app, "open", "Mở Nhật Minh Alo", true, None::<&str>)?;
+            let open_item = MenuItem::with_id(app, "open", "Mở Nhật Minh Discussing", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open_item, &quit_item])?;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("Nhật Minh Alo")
+                .tooltip("Nhật Minh Discussing")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => {
                         if let Some(window) = app.get_webview_window("main") {
@@ -116,5 +116,5 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("error while running Nhat Minh Alo desktop");
+        .expect("error while running Nhat Minh Discussing desktop");
 }
