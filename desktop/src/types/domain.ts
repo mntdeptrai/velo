@@ -187,10 +187,34 @@ export interface MemberTaskStat {
   completionRate: number;
 }
 
+export interface DailyReportAnalytics {
+  todayDate: string;
+  mySubmittedToday: boolean;
+  myReportsThisMonth: number;
+  myLast7Days: { date: string; submitted: boolean }[];
+  teamToday: {
+    totalStaff: number;
+    submittedCount: number;
+    submittedRate: number;
+    missingStaff: { id: string; fullName: string }[];
+  } | null;
+  teamLast7Days: { date: string; count: number; totalStaff: number }[];
+}
+
+export interface TicketAnalytics {
+  total: number;
+  open: number;
+  inProgress: number;
+  closed: number;
+  overdue: number;
+}
+
 export interface AnalyticsOverview {
   summary: AnalyticsSummary;
   stageBreakdown: StageBreakdownItem[];
   memberStats: MemberTaskStat[];
+  dailyReports?: DailyReportAnalytics;
+  tickets?: TicketAnalytics;
 }
 
 export interface DailyReportAttachment {
@@ -223,4 +247,37 @@ export interface DailyReportListResponse {
     submittedStaffCount: number;
     missingStaff: Pick<User, 'id' | 'fullName' | 'email' | 'avatarUrl' | 'systemRole'>[];
   } | null;
+}
+
+export type TicketStatus = 'open' | 'in_progress' | 'closed';
+
+export interface TicketAttachment {
+  id: string;
+  fileName: string;
+  fileType: 'image' | 'file';
+  fileSize: number;
+  url: string;
+}
+
+export interface SupportTicket {
+  id: string;
+  code: string;
+  customerName: string;
+  customerContact: string;
+  title: string;
+  description: string;
+  priority: TaskPriority;
+  status: TicketStatus;
+  deadline: string | null;
+  createdBy: string;
+  assigneeId: string;
+  resolutionReport: string;
+  resolutionAttachments: TicketAttachment[];
+  closedAt: string | null;
+  closedById: string | null;
+  createdAt: string;
+  updatedAt: string;
+  creator: Pick<User, 'id' | 'fullName' | 'email' | 'avatarUrl' | 'systemRole'>;
+  assignee: Pick<User, 'id' | 'fullName' | 'email' | 'avatarUrl' | 'systemRole'>;
+  closedBy: Pick<User, 'id' | 'fullName' | 'email' | 'avatarUrl' | 'systemRole'> | null;
 }

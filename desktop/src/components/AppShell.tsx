@@ -5,6 +5,7 @@ import {
   CheckSquare,
   ClipboardList,
   FolderKanban,
+  Headphones,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -36,6 +37,7 @@ const navTitleMap: Record<ActiveNav, string> = {
   dashboard: 'Tổng quan',
   projects: 'Dự án',
   'my-tasks': 'Việc của tôi',
+  tickets: 'Ticket hỗ trợ',
   dm: 'Tin nhắn riêng',
   'daily-reports': 'Báo cáo ngày',
   notifications: 'Thông báo',
@@ -47,6 +49,7 @@ export function AppShell({ children }: AppShellProps) {
   const {
     activeNav,
     setActiveNav,
+    tickets,
     conversations,
     notifications,
     setQuickSearchOpen,
@@ -118,6 +121,7 @@ export function AppShell({ children }: AppShellProps) {
   }, []);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const openTicketsCount = tickets.filter((t) => t.status !== 'closed').length;
   const bossUser = isBoss(user);
 
   let totalProjectUnread = 0;
@@ -154,6 +158,7 @@ export function AppShell({ children }: AppShellProps) {
     },
     { id: 'projects', label: 'Dự án', icon: FolderKanban, badge: totalProjectUnread },
     { id: 'my-tasks', label: 'Việc của tôi', icon: CheckSquare },
+    { id: 'tickets', label: 'Ticket hỗ trợ', icon: Headphones, badge: openTicketsCount },
     { id: 'dm', label: 'Tin nhắn riêng', icon: MessageSquare, badge: totalDmUnread },
     { id: 'daily-reports', label: 'Báo cáo ngày', icon: ClipboardList },
     { id: 'notifications', label: 'Thông báo', icon: Bell, badge: unreadCount },

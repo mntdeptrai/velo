@@ -14,6 +14,7 @@ import {
   isProjectStale,
 } from '../src/jobs/reminder.job.js';
 import { rewriteLatestManifest } from '../src/services/release.service.js';
+import { formatTicketCode } from '../src/services/ticket.service.js';
 import { errorHandler } from '../src/middleware/error-handler.js';
 import { createRateLimiter } from '../src/middleware/rate-limit.js';
 import { createApp } from '../src/app.js';
@@ -304,5 +305,50 @@ describe('rewriteLatestManifest', () => {
     expect(manifest.platforms['windows-x86_64'].url).toBe(
       'https://api.velo.example.com/api/releases/assets/998877',
     );
+  });
+});
+
+describe('support tickets and daily report analytics', () => {
+  it('formats sequential ticket codes and aggregates daily report and ticket metrics', () => {
+    expect(formatTicketCode(1)).toBe('TK-001');
+    expect(formatTicketCode(42)).toBe('TK-042');
+
+    const now = new Date('2026-12-18T04:00:00.000Z');
+    const overview = buildAnalyticsOverview(
+      [
+        { id: 'boss-1', fullName: 'Boss', email: 'boss@local', systemRole: 'boss' },
+        { id: 'staff-1', fullName: 'Minh', email: 'minh@local', systemRole: 'staff' },
+        { id: 'staff-2', fullName: 'Quang', email: 'quang@local', systemRole: 'staff' },
+      ],
+      [],
+      [],
+      now,
+      {
+        currentUserId: 'boss-1',
+        isBoss: true,
+        dailyReports: [
+          { userId: 'staff-1', reportDate: '2026-12-18' },
+          { userId: 'staff-1', reportDate: '2026-12-17' },
+        ],
+        tickets: [
+          { status: 'open', deadline: new Date('2026-12-17T00:00:00.000Z') },
+          { status: 'in_progress', deadline: new Date('2026-12-20T00:00:00.000Z') },
+          { status: 'closed', deadline: new Date('2026-12-16T00:00:00.000Z') },
+        ],
+      },
+    );
+
+    expect(overview.dailyReports.todayDate).toBe('2026-12-18');
+    expect(overview.dailyReports.teamToday?.submittedCount).toBe(1);
+    expect(overview.dailyReports.teamToday?.totalStaff).toBe(2);
+    expect(overview.dailyReports.teamToday?.missingStaff.map((s) => s.id)).toEqual(['staff-2']);
+    expect(overview.dailyReports.teamLast7Days).toHaveLength(7);
+    expect(overview.tickets).toEqual({
+      total: 3,
+      open: 1,
+      inProgress: 1,
+      closed: 1,
+      overdue: 1,
+    });
   });
 });

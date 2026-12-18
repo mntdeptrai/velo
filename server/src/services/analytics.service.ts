@@ -1,7 +1,8 @@
-import type { ProjectStage, SystemRole, TaskStatus } from '@prisma/client';
+import type { ProjectStage, SystemRole, TaskStatus, TicketStatus } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { cacheGet, cacheSet } from '../config/redis.js';
 import type { AuthUser } from '../middleware/auth.js';
+import { getVietnamDateKey } from './daily-report.service.js';
 
 const ALL_STAGES: ProjectStage[] = [
   'survey',
@@ -11,6 +12,8 @@ const ALL_STAGES: ProjectStage[] = [
   'review',
   'completed',
 ];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface AnalyticsUserInput {
   id: string;
@@ -32,6 +35,16 @@ export interface AnalyticsTaskInput {
   assignees: { userId: string }[];
 }
 
+export interface AnalyticsDailyReportInput {
+  userId: string;
+  reportDate: string;
+}
+
+export interface AnalyticsTicketInput {
+  status: TicketStatus;
+  deadline: Date | null;
+}
+
 export interface MemberTaskStat {
   userId: string;
   fullName: string;
@@ -42,6 +55,28 @@ export interface MemberTaskStat {
   incompleteTasks: number;
   overdueTasks: number;
   completionRate: number;
+}
+
+export interface DailyReportAnalytics {
+  todayDate: string;
+  mySubmittedToday: boolean;
+  myReportsThisMonth: number;
+  myLast7Days: { date: string; submitted: boolean }[];
+  teamToday: {
+    totalStaff: number;
+    submittedCount: number;
+    submittedRate: number;
+    missingStaff: { id: string; fullName: string }[];
+  } | null;
+  teamLast7Days: { date: string; count: number; totalStaff: number }[];
+}
+
+export interface TicketAnalytics {
+  total: number;
+  open: number;
+  inProgress: number;
+  closed: number;
+  overdue: number;
 }
 
 export interface AnalyticsOverview {
@@ -58,6 +93,16 @@ export interface AnalyticsOverview {
   };
   stageBreakdown: { stage: ProjectStage; count: number }[];
   memberStats: MemberTaskStat[];
+  dailyReports: DailyReportAnalytics;
+  tickets: TicketAnalytics;
+}
+
+function getLast7VietnamDateKeys(now: Date): string[] {
+  const keys: string[] = [];
+  for (let i = 6; i >= 0; i -= 1) {
+    keys.push(getVietnamDateKey(new Date(now.getTime() - i * DAY_MS)));
+  }
+  return keys;
 }
 
 export function buildAnalyticsOverview(
@@ -65,9 +110,15 @@ export function buildAnalyticsOverview(
   projects: AnalyticsProjectInput[],
   tasks: AnalyticsTaskInput[],
   now: Date = new Date(),
+  extra?: {
+    currentUserId?: string;
+    isBoss?: boolean;
+    dailyReports?: AnalyticsDailyReportInput[];
+    tickets?: AnalyticsTicketInput[];
+  },
 ): AnalyticsOverview {
   const nowMs = now.getTime();
-  const soonMs = nowMs + 24 * 60 * 60 * 1000;
+  const soonMs = nowMs + DAY_MS;
 
   let overdueProjects = 0;
   let dueSoonProjects = 0;
@@ -154,6 +205,83 @@ export function buildAnalyticsOverview(
       return a.fullName.localeCompare(b.fullName, 'vi');
     });
 
+  const last7Keys = getLast7VietnamDateKeys(now);
+  const todayDate = last7Keys[last7Keys.length - 1];
+  const monthPrefix = todayDate.slice(0, 7);
+  const currentUserId = extra?.currentUserId ?? users[0]?.id ?? '';
+  const isBoss = extra?.isBoss ?? false;
+  const reportRows = extra?.dailyReports ?? [];
+
+  const myReportDates = new Set<string>();
+  let myReportsThisMonth = 0;
+  for (const row of reportRows) {
+    if (row.userId !== currentUserId) continue;
+    myReportDates.add(row.reportDate);
+    if (row.reportDate.startsWith(monthPrefix)) {
+      myReportsThisMonth += 1;
+    }
+  }
+
+  const staffUsers = users.filter((u) => u.systemRole === 'staff');
+  const staffIdSet = new Set(staffUsers.map((u) => u.id));
+  const reportsByDate = new Map<string, Set<string>>();
+  for (const key of last7Keys) {
+    reportsByDate.set(key, new Set<string>());
+  }
+  for (const row of reportRows) {
+    if (!staffIdSet.has(row.userId)) continue;
+    const bucket = reportsByDate.get(row.reportDate);
+    if (bucket) bucket.add(row.userId);
+  }
+
+  const todayStaffSubmitted = reportsByDate.get(todayDate) ?? new Set<string>();
+  const missingStaff = staffUsers
+    .filter((u) => !todayStaffSubmitted.has(u.id))
+    .map((u) => ({ id: u.id, fullName: u.fullName }));
+
+  const dailyReports: DailyReportAnalytics = {
+    todayDate,
+    mySubmittedToday: myReportDates.has(todayDate),
+    myReportsThisMonth,
+    myLast7Days: last7Keys.map((date) => ({
+      date,
+      submitted: myReportDates.has(date),
+    })),
+    teamToday: isBoss
+      ? {
+          totalStaff: staffUsers.length,
+          submittedCount: staffUsers.length - missingStaff.length,
+          submittedRate:
+            staffUsers.length > 0
+              ? Math.round(((staffUsers.length - missingStaff.length) / staffUsers.length) * 100)
+              : 0,
+          missingStaff,
+        }
+      : null,
+    teamLast7Days: isBoss
+      ? last7Keys.map((date) => ({
+          date,
+          count: reportsByDate.get(date)?.size ?? 0,
+          totalStaff: staffUsers.length,
+        }))
+      : [],
+  };
+
+  const ticketRows = extra?.tickets ?? [];
+  let openTickets = 0;
+  let inProgressTickets = 0;
+  let closedTickets = 0;
+  let overdueTickets = 0;
+  for (const t of ticketRows) {
+    if (t.status === 'open') openTickets += 1;
+    else if (t.status === 'in_progress') inProgressTickets += 1;
+    else if (t.status === 'closed') closedTickets += 1;
+
+    if (t.status !== 'closed' && t.deadline !== null && t.deadline.getTime() < nowMs) {
+      overdueTickets += 1;
+    }
+  }
+
   return {
     summary: {
       totalProjects: projects.length,
@@ -171,6 +299,14 @@ export function buildAnalyticsOverview(
       count: stageCounts.get(stage) ?? 0,
     })),
     memberStats,
+    dailyReports,
+    tickets: {
+      total: ticketRows.length,
+      open: openTickets,
+      inProgress: inProgressTickets,
+      closed: closedTickets,
+      overdue: overdueTickets,
+    },
   };
 }
 
@@ -181,7 +317,13 @@ export class AnalyticsService {
     const cached = await cacheGet<AnalyticsOverview>(cacheKey);
     if (cached) return cached;
 
-    const [users, projects, tasks] = await Promise.all([
+    const now = new Date();
+    const last7Keys = getLast7VietnamDateKeys(now);
+    const todayDate = last7Keys[last7Keys.length - 1];
+    const monthStartKey = `${todayDate.slice(0, 7)}-01`;
+    const minReportDate = last7Keys[0] < monthStartKey ? last7Keys[0] : monthStartKey;
+
+    const [users, projects, tasks, dailyReports, tickets] = await Promise.all([
       prisma.user.findMany({
         where: isBossUser ? { isActive: true } : { id: user.id },
         select: { id: true, fullName: true, email: true, systemRole: true },
@@ -209,9 +351,26 @@ export class AnalyticsService {
         },
         take: 2000,
       }),
+      prisma.dailyReport.findMany({
+        where: isBossUser
+          ? { reportDate: { gte: minReportDate } }
+          : { userId: user.id, reportDate: { gte: minReportDate } },
+        select: { userId: true, reportDate: true },
+        take: 2000,
+      }),
+      prisma.supportTicket.findMany({
+        where: isBossUser ? undefined : { assigneeId: user.id },
+        select: { status: true, deadline: true },
+        take: 1000,
+      }),
     ]);
 
-    const overview = buildAnalyticsOverview(users, projects, tasks);
+    const overview = buildAnalyticsOverview(users, projects, tasks, now, {
+      currentUserId: user.id,
+      isBoss: isBossUser,
+      dailyReports,
+      tickets,
+    });
     void cacheSet(cacheKey, overview, 30);
     return overview;
   }

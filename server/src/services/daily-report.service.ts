@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { env } from '../config/env.js';
 import { prisma } from '../config/prisma.js';
+import { cacheInvalidatePrefix } from '../config/redis.js';
 import { HttpError, type AuthUser } from '../middleware/auth.js';
 import { SAFE_IMAGE_EXTENSIONS, uploadDir } from '../middleware/upload.js';
 import { emitToRoom } from '../socket/emitter.js';
@@ -252,6 +253,9 @@ export class DailyReportService {
         emitToRoom(`user:${boss.id}`, 'progress_reminder', notification);
       }),
     );
+
+    emitToRoom(`user:${user.id}`, 'daily_report_submitted', { report: serialized });
+    void cacheInvalidatePrefix('analytics:overview:');
 
     return serialized;
   }

@@ -10,12 +10,15 @@ import type {
   ProjectRole,
   ProjectStage,
   ProjectStageLog,
+  SupportTicket,
   SystemRole,
   Task,
   TaskAssigneeRole,
   TaskAttachment,
   TaskPriority,
   TaskStatus,
+  TicketAttachment,
+  TicketStatus,
   User,
 } from '../types/domain';
 
@@ -416,6 +419,58 @@ export const api = {
     const form = new FormData();
     form.append('file', file);
     return request<DailyReportAttachment>('/daily-reports/attachments', {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  listTickets: (params?: { status?: TicketStatus; assigneeId?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.set('status', params.status);
+    if (params?.assigneeId) query.set('assigneeId', params.assigneeId);
+    const qs = query.toString();
+    return request<SupportTicket[]>(`/tickets${qs ? `?${qs}` : ''}`);
+  },
+
+  createTicket: (payload: {
+    customerName: string;
+    customerContact?: string;
+    title: string;
+    description?: string;
+    priority: TaskPriority;
+    deadline?: string | null;
+    assigneeId: string;
+  }) =>
+    request<SupportTicket>('/tickets', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateTicketStatus: (ticketId: string, status: 'open' | 'in_progress') =>
+    request<SupportTicket>(`/tickets/${ticketId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+
+  closeTicket: (
+    ticketId: string,
+    payload: {
+      resolutionReport: string;
+      attachments?: TicketAttachment[];
+    },
+  ) =>
+    request<SupportTicket>(`/tickets/${ticketId}/close`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteTicket: (ticketId: string) =>
+    request<void>(`/tickets/${ticketId}`, { method: 'DELETE' }),
+
+  uploadTicketAttachment: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<TicketAttachment>('/tickets/attachments', {
       method: 'POST',
       body: form,
     });

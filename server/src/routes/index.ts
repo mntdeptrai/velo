@@ -12,6 +12,7 @@ import { NotificationService } from '../services/notification.service.js';
 import { AnalyticsService } from '../services/analytics.service.js';
 import { ReleaseService } from '../services/release.service.js';
 import { DailyReportService } from '../services/daily-report.service.js';
+import { TicketService } from '../services/ticket.service.js';
 import { AuthController } from '../controllers/auth.controller.js';
 import { UserController } from '../controllers/user.controller.js';
 import { ProjectController } from '../controllers/project.controller.js';
@@ -24,6 +25,7 @@ import { NotificationController } from '../controllers/notification.controller.j
 import { AnalyticsController } from '../controllers/analytics.controller.js';
 import { ReleaseController } from '../controllers/release.controller.js';
 import { DailyReportController } from '../controllers/daily-report.controller.js';
+import { TicketController } from '../controllers/ticket.controller.js';
 
 export function createApiRouter(): Router {
   const router = Router();
@@ -38,6 +40,7 @@ export function createApiRouter(): Router {
   const analyticsService = new AnalyticsService();
   const releaseService = new ReleaseService();
   const dailyReportService = new DailyReportService();
+  const ticketService = new TicketService();
 
   const authController = new AuthController(authService);
   const userController = new UserController(userService);
@@ -51,6 +54,7 @@ export function createApiRouter(): Router {
   const analyticsController = new AnalyticsController(analyticsService);
   const releaseController = new ReleaseController(releaseService);
   const dailyReportController = new DailyReportController(dailyReportService);
+  const ticketController = new TicketController(ticketService);
 
   router.get('/releases/latest.json', releaseController.latest);
   router.get('/releases/assets/:assetId', releaseController.downloadAsset);
@@ -147,6 +151,23 @@ export function createApiRouter(): Router {
     '/daily-reports/attachments/:filename',
     requireAuth,
     dailyReportController.getAttachment,
+  );
+
+  router.get('/tickets', requireAuth, ticketController.list);
+  router.post('/tickets', requireAuth, requireBoss, ticketController.create);
+  router.patch('/tickets/:id/status', requireAuth, ticketController.updateStatus);
+  router.post('/tickets/:id/close', requireAuth, ticketController.close);
+  router.delete('/tickets/:id', requireAuth, requireBoss, ticketController.remove);
+  router.post(
+    '/tickets/attachments',
+    requireAuth,
+    uploadSingle,
+    ticketController.uploadAttachment,
+  );
+  router.get(
+    '/tickets/attachments/:filename',
+    requireAuth,
+    ticketController.getAttachment,
   );
 
   return router;

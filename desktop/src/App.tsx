@@ -12,6 +12,7 @@ import { DirectMessagesPage } from './pages/DirectMessagesPage';
 import { StaffPage } from './pages/StaffPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { DailyReportsPage } from './pages/DailyReportsPage';
+import { TicketsPage } from './pages/TicketsPage';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { CreateTaskModal, ProjectFormModal } from './components/ProjectModals';
 
@@ -92,6 +93,7 @@ export function App() {
           <ProjectWorkspacePage onOpenCreateProject={() => setCreateProjectOpen(true)} />
         )}
         {activeNav === 'my-tasks' && <MyTasksPage />}
+        {activeNav === 'tickets' && <TicketsPage />}
         {activeNav === 'dm' && <DirectMessagesPage />}
         {activeNav === 'daily-reports' && <DailyReportsPage />}
         {activeNav === 'notifications' && <NotificationsPage />}

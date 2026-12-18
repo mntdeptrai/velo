@@ -40,6 +40,12 @@ enum TaskStatus {
   done
 }
 
+enum TicketStatus {
+  open
+  in_progress
+  closed
+}
+
 enum TaskAssigneeRole {
   owner
   collaborator
@@ -96,6 +102,9 @@ model User {
   messageReactions          MessageReaction[]
   notifications             Notification[]
   dailyReports              DailyReport[]
+  createdTickets            SupportTicket[]           @relation("TicketCreator")
+  assignedTickets           SupportTicket[]           @relation("TicketAssignee")
+  closedTickets             SupportTicket[]           @relation("TicketCloser")
 
   @@index([isActive])
   @@map("users")
@@ -302,4 +311,34 @@ model DailyReport {
   @@unique([userId, reportDate])
   @@index([reportDate])
   @@map("daily_reports")
+}
+
+model SupportTicket {
+  id                    String       @id @default(uuid())
+  code                  String       @unique
+  customerName          String       @map("customer_name")
+  customerContact       String       @default("") @map("customer_contact")
+  title                 String
+  description           String       @default("")
+  priority              TaskPriority @default(medium)
+  status                TicketStatus @default(open)
+  deadline              DateTime?
+  createdBy             String       @map("created_by")
+  assigneeId            String       @map("assignee_id")
+  resolutionReport      String       @default("") @map("resolution_report")
+  resolutionAttachments Json         @default("[]") @map("resolution_attachments")
+  closedAt              DateTime?    @map("closed_at")
+  closedById            String?      @map("closed_by_id")
+  createdAt             DateTime     @default(now()) @map("created_at")
+  updatedAt             DateTime     @updatedAt @map("updated_at")
+
+  creator  User  @relation("TicketCreator", fields: [createdBy], references: [id])
+  assignee User  @relation("TicketAssignee", fields: [assigneeId], references: [id])
+  closedBy User? @relation("TicketCloser", fields: [closedById], references: [id])
+
+  @@index([status, createdAt])
+  @@index([assigneeId, status])
+  @@index([createdBy])
+  @@index([deadline])
+  @@map("support_tickets")
 }

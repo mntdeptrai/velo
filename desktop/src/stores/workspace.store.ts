@@ -11,6 +11,7 @@ import type {
   Project,
   ProjectStage,
   ProjectStageLog,
+  SupportTicket,
   Task,
   User,
 } from '../types/domain';
@@ -19,6 +20,7 @@ export type ActiveNav =
   | 'dashboard'
   | 'projects'
   | 'my-tasks'
+  | 'tickets'
   | 'dm'
   | 'daily-reports'
   | 'notifications'
@@ -38,6 +40,7 @@ interface WorkspaceState {
   projectTasks: Record<string, Task[]>;
   projectStageLogs: Record<string, ProjectStageLog[]>;
   myTasks: Task[];
+  tickets: SupportTicket[];
   conversations: Conversation[];
   messagesByConversation: Record<string, Message[]>;
   nextCursorByConversation: Record<string, string | null>;
@@ -64,6 +67,7 @@ interface WorkspaceState {
   refreshAnalytics: () => Promise<void>;
   loadProjectDetail: (projectId: string) => Promise<void>;
   loadMyTasks: () => Promise<void>;
+  loadTickets: () => Promise<void>;
   loadMessages: (conversationId: string) => Promise<void>;
   loadOlderMessages: (conversationId: string) => Promise<void>;
   upsertMessage: (message: Message) => void;
@@ -89,6 +93,7 @@ const initialWorkspaceData = {
   projectTasks: {} as Record<string, Task[]>,
   projectStageLogs: {} as Record<string, ProjectStageLog[]>,
   myTasks: [] as Task[],
+  tickets: [] as SupportTicket[],
   conversations: [] as Conversation[],
   messagesByConversation: {} as Record<string, Message[]>,
   nextCursorByConversation: {} as Record<string, string | null>,
@@ -130,10 +135,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   bootstrap: async () => {
     set({ loadingWorkspace: true, error: null });
     try {
-      const [users, projects, myTasks, conversations, notifications, analytics] = await Promise.all([
+      const [users, projects, myTasks, tickets, conversations, notifications, analytics] = await Promise.all([
         api.listUsers(),
         api.listProjects(),
         api.listMyTasks(),
+        api.listTickets().catch(() => [] as SupportTicket[]),
         api.listConversations(),
         api.listNotifications(),
         api.getAnalyticsOverview().catch(() => null),
@@ -143,6 +149,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         users,
         projects,
         myTasks,
+        tickets,
         conversations,
         notifications,
         analytics,
@@ -206,6 +213,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   loadMyTasks: async () => {
     const myTasks = await api.listMyTasks();
     set({ myTasks });
+  },
+
+  loadTickets: async () => {
+    const tickets = await api.listTickets();
+    set({ tickets });
   },
 
   loadMessages: async (conversationId) => {
@@ -320,6 +332,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       state.setActiveNav('my-tasks');
     } else if (item.referenceId === 'daily-reports') {
       state.setActiveNav('daily-reports');
+    } else if (item.referenceId === 'tickets') {
+      state.setActiveNav('tickets');
     } else if (item.referenceType === 'project') {
       state.selectProject(item.referenceId);
     } else if (item.referenceType === 'message') {
@@ -563,6 +577,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
     const onDailyReportSubmitted = () => {
       set((state) => ({ dailyReportRefreshTick: state.dailyReportRefreshTick + 1 }));
+      void get().refreshAnalytics();
+    };
+
+    const onTicketUpdated = () => {
+      void get().loadTickets();
+      void get().refreshAnalytics();
     };
 
     socket.on('connect', onSocketConnect);
@@ -581,6 +601,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     socket.on('notifications_read_all', onNotificationsReadAll);
     socket.on('users_updated', onUsersUpdated);
     socket.on('daily_report_submitted', onDailyReportSubmitted);
+    socket.on('ticket_updated', onTicketUpdated);
 
     return () => {
       socket.off('connect', onSocketConnect);
@@ -599,6 +620,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       socket.off('notifications_read_all', onNotificationsReadAll);
       socket.off('users_updated', onUsersUpdated);
       socket.off('daily_report_submitted', onDailyReportSubmitted);
+      socket.off('ticket_updated', onTicketUpdated);
     };
   },
 }));
