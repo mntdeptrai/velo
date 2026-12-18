@@ -62,6 +62,8 @@ export interface DailyReportAnalytics {
   mySubmittedToday: boolean;
   myReportsThisMonth: number;
   myLast7Days: { date: string; submitted: boolean }[];
+  myReportDates: string[];
+  memberReportDates: { userId: string; fullName: string; dates: string[] }[];
   teamToday: {
     totalStaff: number;
     submittedCount: number;
@@ -225,10 +227,18 @@ export function buildAnalyticsOverview(
   const staffUsers = users.filter((u) => u.systemRole === 'staff');
   const staffIdSet = new Set(staffUsers.map((u) => u.id));
   const reportsByDate = new Map<string, Set<string>>();
+  const datesByUser = new Map<string, Set<string>>();
   for (const key of last7Keys) {
     reportsByDate.set(key, new Set<string>());
   }
   for (const row of reportRows) {
+    let userSet = datesByUser.get(row.userId);
+    if (!userSet) {
+      userSet = new Set<string>();
+      datesByUser.set(row.userId, userSet);
+    }
+    userSet.add(row.reportDate);
+
     if (!staffIdSet.has(row.userId)) continue;
     const bucket = reportsByDate.get(row.reportDate);
     if (bucket) bucket.add(row.userId);
@@ -239,6 +249,17 @@ export function buildAnalyticsOverview(
     .filter((u) => !todayStaffSubmitted.has(u.id))
     .map((u) => ({ id: u.id, fullName: u.fullName }));
 
+  const memberReportDates = isBoss
+    ? users
+        .slice()
+        .sort((a, b) => a.fullName.localeCompare(b.fullName, 'vi'))
+        .map((u) => ({
+          userId: u.id,
+          fullName: u.fullName,
+          dates: Array.from(datesByUser.get(u.id) ?? []).sort(),
+        }))
+    : [];
+
   const dailyReports: DailyReportAnalytics = {
     todayDate,
     mySubmittedToday: myReportDates.has(todayDate),
@@ -247,6 +268,8 @@ export function buildAnalyticsOverview(
       date,
       submitted: myReportDates.has(date),
     })),
+    myReportDates: Array.from(myReportDates).sort(),
+    memberReportDates,
     teamToday: isBoss
       ? {
           totalStaff: staffUsers.length,
@@ -318,10 +341,7 @@ export class AnalyticsService {
     if (cached) return cached;
 
     const now = new Date();
-    const last7Keys = getLast7VietnamDateKeys(now);
-    const todayDate = last7Keys[last7Keys.length - 1];
-    const monthStartKey = `${todayDate.slice(0, 7)}-01`;
-    const minReportDate = last7Keys[0] < monthStartKey ? last7Keys[0] : monthStartKey;
+    const minReportDate = getVietnamDateKey(new Date(now.getTime() - 371 * DAY_MS));
 
     const [users, projects, tasks, dailyReports, tickets] = await Promise.all([
       prisma.user.findMany({
@@ -356,7 +376,7 @@ export class AnalyticsService {
           ? { reportDate: { gte: minReportDate } }
           : { userId: user.id, reportDate: { gte: minReportDate } },
         select: { userId: true, reportDate: true },
-        take: 2000,
+        take: 15000,
       }),
       prisma.supportTicket.findMany({
         where: isBossUser ? undefined : { assigneeId: user.id },

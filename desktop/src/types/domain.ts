@@ -192,6 +192,8 @@ export interface DailyReportAnalytics {
   mySubmittedToday: boolean;
   myReportsThisMonth: number;
   myLast7Days: { date: string; submitted: boolean }[];
+  myReportDates?: string[];
+  memberReportDates?: { userId: string; fullName: string; dates: string[] }[];
   teamToday: {
     totalStaff: number;
     submittedCount: number;

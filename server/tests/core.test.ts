@@ -343,6 +343,10 @@ describe('support tickets and daily report analytics', () => {
     expect(overview.dailyReports.teamToday?.totalStaff).toBe(2);
     expect(overview.dailyReports.teamToday?.missingStaff.map((s) => s.id)).toEqual(['staff-2']);
     expect(overview.dailyReports.teamLast7Days).toHaveLength(7);
+    expect(overview.dailyReports.memberReportDates.find((m) => m.userId === 'staff-1')?.dates).toEqual([
+      '2026-12-17',
+      '2026-12-18',
+    ]);
     expect(overview.tickets).toEqual({
       total: 3,
       open: 1,

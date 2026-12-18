@@ -14,6 +14,8 @@ import {
 import { useAuthStore } from '../stores/auth.store';
 import { useWorkspaceStore } from '../stores/workspace.store';
 import { isBoss } from '../lib/permissions';
+import { CustomSelect } from '../components/CustomSelect';
+import { DailyReportHeatmap } from '../components/DailyReportHeatmap';
 import {
   formatShortDate,
   getDeadlineHealth,
@@ -28,16 +30,9 @@ interface DashboardPageProps {
 
 type MemberFilter = 'all' | 'overdue' | 'incomplete';
 
-const WEEKDAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-
-function formatDayShort(dateKey: string): { weekday: string; dayMonth: string } {
-  const [y, m, d] = dateKey.split('-').map(Number);
-  if (!y || !m || !d) return { weekday: '', dayMonth: dateKey };
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return {
-    weekday: WEEKDAY_SHORT[dt.getUTCDay()] ?? '',
-    dayMonth: `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`,
-  };
+function getTodayDateKeyFallback(): string {
+  const vn = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return vn.toISOString().slice(0, 10);
 }
 
 function ProgressDonut({
@@ -96,6 +91,7 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
   } = useWorkspaceStore();
   const [memberFilter, setMemberFilter] = useState<MemberFilter>('all');
   const [memberSearch, setMemberSearch] = useState('');
+  const [heatmapUserId, setHeatmapUserId] = useState<string>('');
 
   const bossUser = isBoss(user);
 
@@ -130,6 +126,16 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
   };
 
   const dailyStats = analytics?.dailyReports;
+  const heatmapMembers = dailyStats?.memberReportDates ?? [];
+  const activeHeatmapMember =
+    heatmapMembers.find((m) => m.userId === heatmapUserId) ??
+    heatmapMembers.find((m) => m.userId === user?.id) ??
+    heatmapMembers[0] ??
+    null;
+  const heatmapDates = bossUser
+    ? (activeHeatmapMember?.dates ?? [])
+    : (dailyStats?.myReportDates ?? []);
+  const heatmapToday = dailyStats?.todayDate ?? getTodayDateKeyFallback();
   const activeTicketCount = ticketStats.open + ticketStats.inProgress;
   const ticketCloseRate =
     ticketStats.total > 0 ? Math.round((ticketStats.closed / ticketStats.total) * 100) : 0;
@@ -363,125 +369,103 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
         </button>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-sm lg:col-span-7">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-[16px] font-semibold text-slate-900">
-                {bossUser ? 'Báo cáo hằng ngày — 7 ngày gần nhất' : 'Chuỗi báo cáo 7 ngày gần nhất'}
-              </h2>
-              <p className="text-xs text-slate-500">
-                {bossUser
-                  ? 'Số lượng nhân sự gửi báo cáo công việc theo từng ngày'
-                  : `Tháng này bạn đã gửi ${dailyStats?.myReportsThisMonth ?? 0} báo cáo công việc`}
-              </p>
-            </div>
+      <div className="mb-6 rounded-xl border border-slate-200/90 bg-white p-5 shadow-sm">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-[16px] font-semibold text-slate-900">
+              {bossUser
+                ? `Lịch sử báo cáo hằng ngày${activeHeatmapMember ? ` — ${activeHeatmapMember.fullName}` : ''}`
+                : 'Lịch sử báo cáo hằng ngày của tôi'}
+            </h2>
+            <p className="text-xs text-slate-500">
+              Ô xanh là ngày đã nộp báo cáo, ô xám là ngày chưa báo cáo (di chuột vào từng ô để xem ngày)
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {bossUser && heatmapMembers.length > 0 && (
+              <div className="w-52">
+                <CustomSelect
+                  value={activeHeatmapMember?.userId ?? ''}
+                  onChange={setHeatmapUserId}
+                  options={heatmapMembers.map((m) => ({
+                    value: m.userId,
+                    label: `${m.fullName} (${m.dates.length} ngày)`,
+                  }))}
+                />
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setActiveNav('daily-reports')}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
             >
               Mở báo cáo ngày
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
+        </div>
 
-          {bossUser && dailyStats ? (
-            <>
-              <div className="grid h-32 grid-cols-7 items-end gap-2 pt-4">
-                {dailyStats.teamLast7Days.map((day) => {
-                  const pct =
-                    day.totalStaff > 0 ? Math.round((day.count / day.totalStaff) * 100) : 0;
-                  const isToday = day.date === dailyStats.todayDate;
-                  const { weekday, dayMonth } = formatDayShort(day.date);
-                  return (
-                    <div key={day.date} className="flex h-full flex-col items-center justify-end gap-1.5">
-                      <span className="text-[11px] font-semibold text-slate-700 tabular-nums">
-                        {day.count}
-                      </span>
-                      <div className="flex h-20 w-full max-w-[38px] items-end overflow-hidden rounded-lg bg-slate-100">
-                        <div
-                          className={`w-full rounded-t-lg transition-all ${
-                            isToday ? 'bg-indigo-600' : 'bg-indigo-400/80'
-                          }`}
-                          style={{ height: `${Math.max(day.count > 0 ? 12 : 4, pct)}%` }}
-                        />
-                      </div>
-                      <div className="text-center leading-tight">
-                        <div
-                          className={`text-[11px] font-semibold ${
-                            isToday ? 'text-indigo-700' : 'text-slate-600'
-                          }`}
-                        >
-                          {weekday}
-                        </div>
-                        <div className="text-[10px] text-slate-400 tabular-nums">{dayMonth}</div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+        <DailyReportHeatmap todayDate={heatmapToday} submittedDates={heatmapDates} />
 
-              {dailyStats.teamToday && dailyStats.teamToday.missingStaff.length > 0 && (
-                <div className="mt-4 rounded-xl border border-amber-200/80 bg-amber-50/70 p-3">
-                  <div className="mb-1.5 text-[11px] font-semibold text-amber-800">
-                    Chưa nộp báo cáo hôm nay ({dailyStats.teamToday.missingStaff.length}):
+        {bossUser && dailyStats?.teamToday && dailyStats.teamToday.missingStaff.length > 0 && (
+          <div className="mt-4 rounded-xl border border-amber-200/80 bg-amber-50/70 p-3">
+            <div className="mb-1.5 text-[11px] font-semibold text-amber-800">
+              Chưa nộp báo cáo hôm nay ({dailyStats.teamToday.missingStaff.length}):
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {dailyStats.teamToday.missingStaff.map((staff) => (
+                <button
+                  key={staff.id}
+                  type="button"
+                  onClick={() => setHeatmapUserId(staff.id)}
+                  className="rounded-full border border-amber-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700 transition hover:border-indigo-300 hover:text-indigo-700"
+                >
+                  {staff.fullName}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-sm lg:col-span-7">
+          <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="text-[16px] font-semibold text-slate-900">Phân bổ dự án theo 6 giai đoạn</h2>
+            <span className="text-[13px] font-medium text-indigo-700 tabular-nums">
+              Tổng {summary.totalProjects} dự án
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {PROJECT_STAGES.map((stage) => {
+              const count =
+                analytics?.stageBreakdown.find((s) => s.stage === stage.key)?.count ??
+                projects.filter((p) => p.currentStage === stage.key).length;
+              const barPct = count > 0 ? Math.max(15, Math.round((count / maxStageCount) * 100)) : 0;
+              return (
+                <div
+                  key={stage.key}
+                  className={`rounded-xl border p-3 text-center transition ${
+                    count > 0
+                      ? 'border-indigo-200/80 bg-indigo-50/30'
+                      : 'border-slate-200 bg-slate-50/70'
+                  }`}
+                >
+                  <div className="text-[22px] leading-tight font-bold text-slate-900 tabular-nums">
+                    {count}
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {dailyStats.teamToday.missingStaff.map((staff) => (
-                      <span
-                        key={staff.id}
-                        className="rounded-full border border-amber-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
-                      >
-                        {staff.fullName}
-                      </span>
-                    ))}
+                  <div className="mt-0.5 text-[12px] font-medium text-slate-600">{stage.short}</div>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                    <div
+                      className="h-full rounded-full bg-indigo-600 transition-all"
+                      style={{ width: `${barPct}%` }}
+                    />
                   </div>
                 </div>
-              )}
-            </>
-          ) : (
-            <div className="grid grid-cols-7 gap-2">
-              {(dailyStats?.myLast7Days ?? []).map((day) => {
-                const isToday = day.date === dailyStats?.todayDate;
-                const { weekday, dayMonth } = formatDayShort(day.date);
-                return (
-                  <div
-                    key={day.date}
-                    className={`flex flex-col items-center rounded-xl border p-2.5 text-center transition ${
-                      day.submitted
-                        ? 'border-emerald-200 bg-emerald-50/70'
-                        : isToday
-                          ? 'border-indigo-300 bg-indigo-50/60'
-                          : 'border-slate-200 bg-slate-50/60'
-                    }`}
-                  >
-                    <span
-                      className={`text-[11px] font-semibold ${
-                        isToday ? 'text-indigo-700' : 'text-slate-600'
-                      }`}
-                    >
-                      {weekday}
-                    </span>
-                    <span className="mt-0.5 text-[10px] text-slate-400 tabular-nums">
-                      {dayMonth}
-                    </span>
-                    <div className="mt-2">
-                      {day.submitted ? (
-                        <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                      ) : (
-                        <span
-                          className={`block h-4 w-4 rounded-full border-2 ${
-                            isToday ? 'border-indigo-400 bg-white' : 'border-slate-300 bg-white'
-                          }`}
-                        />
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+              );
+            })}
+          </div>
         </div>
 
         <div className="flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-5 shadow-sm lg:col-span-5">
@@ -570,44 +554,6 @@ export function DashboardPage({ onOpenCreateProject }: DashboardPageProps) {
               <span>Đã đóng: {ticketStats.closed}</span>
             </div>
           </div>
-        </div>
-      </div>
-
-      <div className="mb-6 rounded-xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
-        <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-[16px] font-semibold text-slate-900">Phân bổ dự án theo 6 giai đoạn</h2>
-          <span className="text-[13px] font-medium text-indigo-700 tabular-nums">
-            Tổng {summary.totalProjects} dự án
-          </span>
-        </div>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-          {PROJECT_STAGES.map((stage) => {
-            const count =
-              analytics?.stageBreakdown.find((s) => s.stage === stage.key)?.count ??
-              projects.filter((p) => p.currentStage === stage.key).length;
-            const barPct = count > 0 ? Math.max(15, Math.round((count / maxStageCount) * 100)) : 0;
-            return (
-              <div
-                key={stage.key}
-                className={`rounded-xl border p-3 text-center transition ${
-                  count > 0
-                    ? 'border-indigo-200/80 bg-indigo-50/30'
-                    : 'border-slate-200 bg-slate-50/70'
-                }`}
-              >
-                <div className="text-[22px] leading-tight font-bold text-slate-900 tabular-nums">
-                  {count}
-                </div>
-                <div className="mt-0.5 text-[12px] font-medium text-slate-600">{stage.short}</div>
-                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
-                  <div
-                    className="h-full rounded-full bg-indigo-600 transition-all"
-                    style={{ width: `${barPct}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
         </div>
       </div>
 
