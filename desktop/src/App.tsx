@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuthStore } from './stores/auth.store';
 import { useWorkspaceStore } from './stores/workspace.store';
 import { canManageTasks, isBoss } from './lib/permissions';
+import { ensureNotificationPermission } from './lib/desktop';
 import { LoginPage } from './pages/LoginPage';
 import { AppShell } from './components/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
@@ -31,6 +32,7 @@ export function App() {
 
   useEffect(() => {
     void hydrate();
+    void ensureNotificationPermission();
   }, [hydrate]);
 
   const userId = user?.id ?? null;

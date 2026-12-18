@@ -57,25 +57,77 @@ export async function playNotificationSound(): Promise<void> {
   }
 }
 
-export async function notifyDesktop(title: string, body: string): Promise<void> {
-  void playNotificationSound();
-  try {
-    const mod = await import('@tauri-apps/plugin-notification');
-    let granted = await mod.isPermissionGranted();
-    if (!granted) {
-      const permission = await mod.requestPermission();
-      granted = permission === 'granted';
+export function isTauriDesktop(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+export async function ensureNotificationPermission(): Promise<boolean> {
+  if (isTauriDesktop()) {
+    try {
+      const mod = await import('@tauri-apps/plugin-notification');
+      let granted = await mod.isPermissionGranted();
+      if (!granted) {
+        const permission = await mod.requestPermission();
+        granted = permission === 'granted';
+      }
+      return granted;
+    } catch {
+      return false;
     }
-    if (granted) {
-      mod.sendNotification({ title, body, sound: 'default' });
-      return;
-    }
-  } catch {
   }
 
-  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-    new Notification(title, { body });
+  if (typeof Notification === 'undefined') return false;
+  if (Notification.permission === 'granted') return true;
+  if (Notification.permission === 'default') {
+    try {
+      const permission = await Notification.requestPermission();
+      return permission === 'granted';
+    } catch {
+      return false;
+    }
   }
+  return false;
+}
+
+export async function notifyDesktop(title: string, body: string): Promise<boolean> {
+  void playNotificationSound();
+  if (isTauriDesktop()) {
+    try {
+      const mod = await import('@tauri-apps/plugin-notification');
+      const granted = await ensureNotificationPermission();
+      if (granted) {
+        mod.sendNotification({ title, body, sound: 'default' });
+        return true;
+      }
+    } catch {
+    }
+  }
+
+  if (typeof Notification !== 'undefined') {
+    const granted =
+      Notification.permission === 'granted' || (await ensureNotificationPermission());
+    if (granted) {
+      new Notification(title, { body });
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function getAutostartEnabled(): Promise<boolean | null> {
+  if (!isTauriDesktop()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<boolean>('get_autostart_enabled');
+  } catch {
+    return null;
+  }
+}
+
+export async function setAutostartEnabled(enabled: boolean): Promise<boolean> {
+  if (!isTauriDesktop()) return false;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<boolean>('set_autostart_enabled', { enabled });
 }
 
 async function renderBadgePngBytes(count: number): Promise<Uint8Array | null> {
@@ -111,7 +163,7 @@ export async function syncTaskbarBadge(count: number): Promise<void> {
   if (typeof document !== 'undefined') {
     document.title = count > 0 ? `(${count > 99 ? '99+' : count}) Nhật Minh Alo` : 'Nhật Minh Alo';
   }
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
+  if (!isTauriDesktop()) return;
 
   try {
     const { getCurrentWindow } = await import('@tauri-apps/api/window');

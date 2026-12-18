@@ -52,6 +52,39 @@ jobs:
           TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
         run: node desktop/scripts/sync-release.mjs
 
+      - name: Configure macOS code signing (optional)
+        if: matrix.platform == 'macos-latest'
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          CERT_PASS: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          SIGNING_ID: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID_SECRET: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD_SECRET: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID_SECRET: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$CERT" ]; then
+            {
+              echo "APPLE_CERTIFICATE<<__APPLE_CERT_EOF__"
+              printf '%s\n' "$CERT"
+              echo "__APPLE_CERT_EOF__"
+            } >> "$GITHUB_ENV"
+            if [ -n "$CERT_PASS" ]; then
+              printf 'APPLE_CERTIFICATE_PASSWORD=%s\n' "$CERT_PASS" >> "$GITHUB_ENV"
+            fi
+            if [ -n "$SIGNING_ID" ]; then
+              printf 'APPLE_SIGNING_IDENTITY=%s\n' "$SIGNING_ID" >> "$GITHUB_ENV"
+            fi
+            if [ -n "$APPLE_ID_SECRET" ]; then
+              printf 'APPLE_ID=%s\n' "$APPLE_ID_SECRET" >> "$GITHUB_ENV"
+            fi
+            if [ -n "$APPLE_PASSWORD_SECRET" ]; then
+              printf 'APPLE_PASSWORD=%s\n' "$APPLE_PASSWORD_SECRET" >> "$GITHUB_ENV"
+            fi
+            if [ -n "$APPLE_TEAM_ID_SECRET" ]; then
+              printf 'APPLE_TEAM_ID=%s\n' "$APPLE_TEAM_ID_SECRET" >> "$GITHUB_ENV"
+            fi
+          fi
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

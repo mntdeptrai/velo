@@ -328,6 +328,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   bindRealtime: (currentUserId) => {
     const socket = connectSocket();
+    const recentTaskNotifies = new Map<string, number>();
+
+    const shouldNotifyTask = (taskId: string) => {
+      const now = Date.now();
+      for (const [id, ts] of recentTaskNotifies.entries()) {
+        if (now - ts > 10_000) {
+          recentTaskNotifies.delete(id);
+        }
+      }
+      if (recentTaskNotifies.has(taskId)) return false;
+      recentTaskNotifies.set(taskId, now);
+      return true;
+    };
 
     const onPresenceUpdate = (payload: { onlineUserIds: string[] }) => {
       set({ onlineUserIds: payload.onlineUserIds });
@@ -450,6 +463,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       if (get().selectedProjectId === payload.task.projectId) {
         void get().loadProjectDetail(payload.task.projectId);
       }
+      if (shouldNotifyTask(payload.task.id)) {
+        const body = payload.task.projectCode
+          ? `${payload.task.title} (${payload.task.projectCode})`
+          : payload.task.title;
+        void notifyDesktop('Bạn được giao task mới', body);
+      }
     };
 
     const onTaskUpdated = (payload: { projectId: string }) => {
@@ -465,6 +484,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       set((state) => ({
         notifications: [notification, ...state.notifications],
       }));
+      if (notification.type === 'task_assigned' && !shouldNotifyTask(notification.referenceId)) {
+        return;
+      }
       void notifyDesktop(notification.title, notification.body);
     };
 

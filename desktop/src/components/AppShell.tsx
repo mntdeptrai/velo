@@ -10,6 +10,7 @@ import {
   Menu,
   MessageSquare,
   Plus,
+  Power,
   Search,
   Users,
   X,
@@ -25,7 +26,11 @@ import {
   pickQuickAccessProjects,
   sortColleaguesByActivity,
 } from '../lib/workspace';
-import { syncTaskbarBadge } from '../lib/desktop';
+import {
+  getAutostartEnabled,
+  setAutostartEnabled,
+  syncTaskbarBadge,
+} from '../lib/desktop';
 import {
   checkAndDownloadUpdate,
   restartToApplyUpdate,
@@ -75,6 +80,33 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [updateState, setUpdateState] = useState<UpdateState>({ status: 'idle', version: null });
+  const [autostartEnabled, setAutostartEnabledState] = useState<boolean | null>(null);
+  const [autostartSaving, setAutostartSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void getAutostartEnabled().then((enabled) => {
+      if (active) setAutostartEnabledState(enabled);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleToggleAutostart = async () => {
+    if (autostartEnabled === null || autostartSaving) return;
+    const next = !autostartEnabled;
+    setAutostartSaving(true);
+    try {
+      const actual = await setAutostartEnabled(next);
+      setAutostartEnabledState(actual);
+    } catch {
+      const current = await getAutostartEnabled();
+      setAutostartEnabledState(current);
+    } finally {
+      setAutostartSaving(false);
+    }
+  };
 
   useEffect(() => {
     const initialTimer = window.setTimeout(() => {
@@ -414,6 +446,32 @@ export function AppShell({ children, onOpenCreateProject }: AppShellProps) {
           </div>
         )}
       </div>
+
+      {autostartEnabled !== null && (
+        <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-white px-3.5 py-2">
+          <div className="flex min-w-0 items-center gap-2 text-[12px] font-medium text-slate-600">
+            <Power className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <span className="truncate">Tự khởi động cùng máy</span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autostartEnabled}
+            disabled={autostartSaving}
+            onClick={() => void handleToggleAutostart()}
+            title={autostartEnabled ? 'Đang bật tự khởi động cùng máy' : 'Đang tắt tự khởi động cùng máy'}
+            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+              autostartEnabled ? 'bg-indigo-600' : 'bg-slate-300'
+            }`}
+          >
+            <span
+              className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                autostartEnabled ? 'translate-x-[18px]' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-3.5 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
