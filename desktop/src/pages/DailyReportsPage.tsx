@@ -22,12 +22,14 @@ import {
   FileText,
   Image as ImageIcon,
   Paperclip,
+  Plus,
   Send,
   Target,
   Trash2,
   Upload,
   User as UserIcon,
   Users,
+  X,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuthStore } from '../stores/auth.store';
@@ -102,6 +104,14 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function getFileExtensionLabel(fileName: string): string {
+  const idx = fileName.lastIndexOf('.');
+  if (idx === -1 || idx === fileName.length - 1) return 'FILE';
+  return fileName.slice(idx + 1).toUpperCase().slice(0, 5);
+}
+
+const MAX_ATTACHMENTS = 30;
+
 export function DailyReportsPage() {
   const { user } = useAuthStore();
   const { dailyReportRefreshTick, dailyReportsByDate, setDailyReportCache } = useWorkspaceStore();
@@ -129,12 +139,23 @@ export function DailyReportsPage() {
     initialMyReport?.attachments ?? [],
   );
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ src: string; item: DailyReportAttachment } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dirtyRef = useRef(false);
+  const attachmentsCountRef = useRef(attachments.length);
+  const uploadQueueRef = useRef<File[]>([]);
+  const isUploadingRef = useRef(false);
+  const lastDateRef = useRef(selectedDate);
+
+  useEffect(() => {
+    attachmentsCountRef.current = attachments.length;
+  }, [attachments.length]);
 
   const applyReportToForm = useCallback(
     (res: DailyReportListResponse, dateKey: string) => {
@@ -143,73 +164,124 @@ export function DailyReportsPage() {
         res.reports.find((r) => r.userId === user?.id && r.reportDate === dateKey) ??
         null;
 
+      dirtyRef.current = false;
+      setUploadError(null);
       if (myExisting) {
         setCompletedWork(myExisting.completedWork);
         setNextPlan(myExisting.nextPlan);
         setBlockers(myExisting.blockers);
-        setAttachments(myExisting.attachments ?? []);
+        const nextAttachments = myExisting.attachments ?? [];
+        attachmentsCountRef.current = nextAttachments.length;
+        setAttachments(nextAttachments);
       } else {
         setCompletedWork('');
         setNextPlan('');
         setBlockers('');
+        attachmentsCountRef.current = 0;
         setAttachments([]);
       }
     },
     [user?.id],
   );
 
-  const loadData = useCallback(async () => {
-    const cached = useWorkspaceStore.getState().dailyReportsByDate[selectedDate] ?? null;
-    if (cached) {
-      setListData(cached);
-      applyReportToForm(cached, selectedDate);
-    } else {
-      setLoading(true);
-    }
-    setApiError(null);
-    try {
-      const res = await api.listDailyReports({ date: selectedDate });
-      setDailyReportCache(selectedDate, res);
-      setListData(res);
-      applyReportToForm(res, selectedDate);
-    } catch (err) {
-      if (!cached) {
-        setApiError(
-          err instanceof Error
-            ? err.message
-            : 'Không tải được dữ liệu báo cáo ngày.',
-        );
+  const loadData = useCallback(
+    async (forceApplyForm = false) => {
+      const dateChanged = lastDateRef.current !== selectedDate;
+      if (dateChanged) {
+        lastDateRef.current = selectedDate;
+        dirtyRef.current = false;
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedDate, applyReportToForm, setDailyReportCache]);
+      const shouldApply = forceApplyForm || dateChanged || !dirtyRef.current;
+
+      const cached = useWorkspaceStore.getState().dailyReportsByDate[selectedDate] ?? null;
+      if (cached) {
+        setListData(cached);
+        if (shouldApply) applyReportToForm(cached, selectedDate);
+      } else {
+        setLoading(true);
+      }
+      setApiError(null);
+      try {
+        const res = await api.listDailyReports({ date: selectedDate });
+        setDailyReportCache(selectedDate, res);
+        setListData(res);
+        if (forceApplyForm || dateChanged || !dirtyRef.current) {
+          applyReportToForm(res, selectedDate);
+        }
+      } catch (err) {
+        if (!cached) {
+          setApiError(
+            err instanceof Error
+              ? err.message
+              : 'Không tải được dữ liệu báo cáo ngày.',
+          );
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [selectedDate, applyReportToForm, setDailyReportCache],
+  );
 
   useEffect(() => {
-    void loadData();
+    void loadData(false);
   }, [loadData, dailyReportRefreshTick]);
 
-  const uploadFiles = async (files: File[]) => {
-    if (files.length === 0 || uploading) return;
+  const processUploadQueue = useCallback(async () => {
+    if (isUploadingRef.current) return;
+    isUploadingRef.current = true;
     setUploading(true);
-    setApiError(null);
     setSaveMessage(null);
+
+    let done = 0;
+    let total = uploadQueueRef.current.length;
+    const errors: string[] = [];
+    let limitReached = false;
+
+    setUploadProgress({ done: 0, total });
+
     try {
-      const uploaded: DailyReportAttachment[] = [];
-      for (const rawFile of files) {
-        if (attachments.length + uploaded.length >= 15) break;
-        const prepared = await resizeImageIfNeeded(rawFile);
-        const item = await api.uploadDailyReportAttachment(prepared);
-        uploaded.push(item);
+      while (uploadQueueRef.current.length > 0) {
+        const rawFile = uploadQueueRef.current.shift()!;
+        if (attachmentsCountRef.current >= MAX_ATTACHMENTS) {
+          limitReached = true;
+          uploadQueueRef.current = [];
+          break;
+        }
+        try {
+          const prepared = await resizeImageIfNeeded(rawFile);
+          const item = await api.uploadDailyReportAttachment(prepared);
+          attachmentsCountRef.current += 1;
+          dirtyRef.current = true;
+          setAttachments((prev) => [...prev, item]);
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : 'Tải lên thất bại';
+          errors.push(`${rawFile.name}: ${reason}`);
+        } finally {
+          done += 1;
+          total = Math.max(total, done + uploadQueueRef.current.length);
+          setUploadProgress({ done, total });
+        }
       }
-      if (uploaded.length > 0) {
-        setAttachments((prev) => [...prev, ...uploaded]);
+
+      if (limitReached) {
+        errors.push(`Đã đạt tối đa ${MAX_ATTACHMENTS} ảnh/tệp đính kèm cho mỗi báo cáo.`);
       }
-    } catch (err) {
-      setApiError(err instanceof Error ? err.message : 'Không thể tải tệp đính kèm');
+      if (errors.length > 0) {
+        setUploadError(errors.join(' · '));
+      }
     } finally {
+      isUploadingRef.current = false;
       setUploading(false);
+      setUploadProgress(null);
     }
+  }, []);
+
+  const uploadFiles = (files: File[]) => {
+    if (files.length === 0) return;
+    setUploadError(null);
+    uploadQueueRef.current.push(...files);
+    void processUploadQueue();
   };
 
   const handleDropFiles = (e: DragEvent<HTMLElement>) => {
@@ -247,7 +319,13 @@ export function DailyReportsPage() {
   };
 
   const handleRemoveAttachment = (id: string) => {
-    setAttachments((prev) => prev.filter((item) => item.id !== id));
+    dirtyRef.current = true;
+    setUploadError(null);
+    setAttachments((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      attachmentsCountRef.current = next.length;
+      return next;
+    });
   };
 
   const handleOpenFile = async (item: DailyReportAttachment) => {
@@ -274,7 +352,8 @@ export function DailyReportsPage() {
         attachments,
       });
       setSaveMessage(`Đã gửi báo cáo lúc ${formatTimeOnly(saved.updatedAt)} — đã thông báo tới Boss/Admin.`);
-      await loadData();
+      dirtyRef.current = false;
+      await loadData(true);
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Không thể gửi báo cáo');
     } finally {
@@ -676,15 +755,16 @@ export function DailyReportsPage() {
                               </div>
 
                               {imgs.length > 0 && (
-                                <div className="mb-2.5 flex flex-wrap gap-2.5">
+                                <div className="mb-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5">
                                   {imgs.map((img) => (
                                     <div
                                       key={img.id}
-                                      className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
+                                      className="aspect-square w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
                                     >
                                       <ChatImagePreview
                                         url={img.url}
                                         alt={img.fileName}
+                                        compact
                                         onOpenLightbox={(src) => setLightbox({ src, item: img })}
                                       />
                                     </div>
@@ -693,22 +773,28 @@ export function DailyReportsPage() {
                               )}
 
                               {files.length > 0 && (
-                                <div className="flex flex-wrap gap-2">
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
                                   {files.map((f) => (
                                     <button
                                       key={f.id}
                                       type="button"
+                                      title={f.fileName}
                                       onClick={() => void handleOpenFile(f)}
-                                      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[12.5px] font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                                      className="group flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-left transition hover:border-indigo-300 hover:bg-indigo-50/60"
                                     >
-                                      <FileText className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
-                                      <span className="max-w-[220px] truncate">{f.fileName}</span>
-                                      {f.fileSize > 0 && (
-                                        <span className="text-[11px] text-slate-400">
-                                          {formatFileSize(f.fileSize)}
-                                        </span>
-                                      )}
-                                      <Download className="h-3 w-3 text-slate-400" />
+                                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-indigo-600 ring-1 ring-slate-200/80 group-hover:ring-indigo-200">
+                                        <FileText className="h-4 w-4" />
+                                      </div>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="truncate text-[12.5px] font-medium text-slate-800 group-hover:text-indigo-700">
+                                          {f.fileName}
+                                        </div>
+                                        <div className="mt-0.5 text-[11px] text-slate-400">
+                                          {getFileExtensionLabel(f.fileName)}
+                                          {f.fileSize > 0 ? ` · ${formatFileSize(f.fileSize)}` : ''}
+                                        </div>
+                                      </div>
+                                      <Download className="h-3.5 w-3.5 shrink-0 text-slate-400 group-hover:text-indigo-600" />
                                     </button>
                                   ))}
                                 </div>
@@ -795,7 +881,10 @@ export function DailyReportsPage() {
                       required
                       rows={5}
                       value={completedWork}
-                      onChange={(e) => setCompletedWork(e.target.value)}
+                      onChange={(e) => {
+                        dirtyRef.current = true;
+                        setCompletedWork(e.target.value);
+                      }}
                       placeholder="Ghi rõ các đầu việc bạn đã làm hôm nay (kết quả, tiến độ, hạng mục hoàn thành)..."
                       className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-3 text-[13.5px] leading-relaxed text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
                     />
@@ -810,7 +899,10 @@ export function DailyReportsPage() {
                       <textarea
                         rows={3}
                         value={nextPlan}
-                        onChange={(e) => setNextPlan(e.target.value)}
+                        onChange={(e) => {
+                          dirtyRef.current = true;
+                          setNextPlan(e.target.value);
+                        }}
                         placeholder="Dự kiến công việc ngày mai..."
                         className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-[13px] leading-relaxed text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
                       />
@@ -824,7 +916,10 @@ export function DailyReportsPage() {
                       <textarea
                         rows={3}
                         value={blockers}
-                        onChange={(e) => setBlockers(e.target.value)}
+                        onChange={(e) => {
+                          dirtyRef.current = true;
+                          setBlockers(e.target.value);
+                        }}
                         placeholder="Để trống nếu không có vướng mắc..."
                         className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-[13px] leading-relaxed text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
                       />
@@ -837,22 +932,38 @@ export function DailyReportsPage() {
                       <label className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-800">
                         <Paperclip className="h-4 w-4 text-slate-500" />
                         Đính kèm ảnh / tệp minh chứng
-                        {attachments.length > 0 && (
-                          <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
-                            {attachments.length}
-                          </span>
-                        )}
+                        <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 tabular-nums">
+                          {attachments.length}/{MAX_ATTACHMENTS}
+                        </span>
                       </label>
                       <button
                         type="button"
-                        disabled={uploading || attachments.length >= 15}
+                        disabled={attachments.length >= MAX_ATTACHMENTS}
                         onClick={() => fileInputRef.current?.click()}
                         className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[12px] font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50"
                       >
                         <Upload className="h-3.5 w-3.5" />
-                        {uploading ? 'Đang tải lên...' : 'Chọn ảnh / file'}
+                        {uploading && uploadProgress
+                          ? `Đang tải (${uploadProgress.done}/${uploadProgress.total})...`
+                          : 'Chọn ảnh / file'}
                       </button>
                     </div>
+
+                    {uploadError && (
+                      <div className="mb-2.5 flex items-start justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">
+                        <div className="flex items-start gap-1.5">
+                          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600" />
+                          <span>{uploadError}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setUploadError(null)}
+                          className="shrink-0 rounded p-0.5 text-rose-400 hover:bg-rose-100 hover:text-rose-700"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
 
                     <input
                       ref={fileInputRef}
@@ -861,7 +972,7 @@ export function DailyReportsPage() {
                       className="hidden"
                       onChange={(e) => {
                         const files = Array.from(e.target.files ?? []);
-                        if (files.length > 0) void uploadFiles(files);
+                        if (files.length > 0) uploadFiles(files);
                         e.target.value = '';
                       }}
                     />
@@ -891,21 +1002,22 @@ export function DailyReportsPage() {
                             Kéo thả ảnh/file vào đây, bấm chọn hoặc dán ảnh chụp màn hình (Ctrl/⌘+V)
                           </p>
                           <p className="mt-0.5 text-[11.5px] text-slate-400">
-                            Hỗ trợ PNG, JPG, PDF, Word, Excel, ZIP (tối đa 20MB/tệp)
+                            Tối đa {MAX_ATTACHMENTS} tệp · PNG, JPG, HEIC, PDF, Word, Excel, ZIP/RAR, MP4 (20MB/tệp)
                           </p>
                         </div>
                       ) : (
                         <div className="space-y-3">
-                          {imageAttachments.length > 0 && (
-                            <div className="flex flex-wrap gap-3">
+                          {(imageAttachments.length > 0 || attachments.length < MAX_ATTACHMENTS) && (
+                            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5">
                               {imageAttachments.map((img) => (
                                 <div
                                   key={img.id}
-                                  className="group relative overflow-hidden rounded-xl border border-slate-200 bg-white"
+                                  className="group relative aspect-square w-full overflow-hidden rounded-xl border border-slate-200 bg-white"
                                 >
                                   <ChatImagePreview
                                     url={img.url}
                                     alt={img.fileName}
+                                    compact
                                     onOpenLightbox={(src) => setLightbox({ src, item: img })}
                                   />
                                   <button
@@ -918,34 +1030,51 @@ export function DailyReportsPage() {
                                   </button>
                                 </div>
                               ))}
+
+                              {attachments.length < MAX_ATTACHMENTS && (
+                                <button
+                                  type="button"
+                                  onClick={() => fileInputRef.current?.click()}
+                                  className="flex aspect-square w-full flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 bg-white/80 text-slate-500 transition hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-600"
+                                >
+                                  <Plus className="h-5 w-5" />
+                                  <span className="text-[11.5px] font-medium">Thêm tệp</span>
+                                </button>
+                              )}
                             </div>
                           )}
 
                           {fileAttachments.length > 0 && (
-                            <div className="flex flex-wrap gap-2">
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
                               {fileAttachments.map((f) => (
                                 <div
                                   key={f.id}
-                                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12.5px] text-slate-700"
+                                  className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700"
                                 >
                                   <button
                                     type="button"
+                                    title={f.fileName}
                                     onClick={() => void handleOpenFile(f)}
-                                    className="inline-flex items-center gap-1.5 font-medium hover:text-indigo-700"
+                                    className="group flex min-w-0 flex-1 items-center gap-2.5 text-left"
                                   >
-                                    <FileText className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
-                                    <span className="max-w-[200px] truncate">{f.fileName}</span>
-                                    {f.fileSize > 0 && (
-                                      <span className="text-[11px] text-slate-400">
-                                        {formatFileSize(f.fileSize)}
-                                      </span>
-                                    )}
+                                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                                      <FileText className="h-4 w-4" />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="truncate text-[12.5px] font-medium text-slate-800 group-hover:text-indigo-700">
+                                        {f.fileName}
+                                      </div>
+                                      <div className="mt-0.5 text-[11px] text-slate-400">
+                                        {getFileExtensionLabel(f.fileName)}
+                                        {f.fileSize > 0 ? ` · ${formatFileSize(f.fileSize)}` : ''}
+                                      </div>
+                                    </div>
                                   </button>
                                   <button
                                     type="button"
                                     title="Xóa tệp"
                                     onClick={() => handleRemoveAttachment(f.id)}
-                                    className="rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                    className="shrink-0 rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </button>

@@ -201,7 +201,7 @@ export class DailyReportService {
       select: { id: true },
     });
 
-    const attachments = normalizeAttachments(input.attachments ?? []).slice(0, 15);
+    const attachments = normalizeAttachments(input.attachments ?? []).slice(0, 30);
     const attachmentsJson = attachments as unknown as Prisma.InputJsonValue;
 
     const saved = await prisma.dailyReport.upsert({

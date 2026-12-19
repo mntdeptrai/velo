@@ -19,7 +19,7 @@ const upsertDailyReportSchema = z.object({
   completedWork: z.string().trim().min(1, 'Vui lòng nhập nội dung công việc đã làm').max(5000),
   nextPlan: z.string().max(3000).optional().default(''),
   blockers: z.string().max(3000).optional().default(''),
-  attachments: z.array(attachmentSchema).max(15).optional().default([]),
+  attachments: z.array(attachmentSchema).max(30).optional().default([]),
 });
 
 export class DailyReportController {

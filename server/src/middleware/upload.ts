@@ -15,25 +15,39 @@ const ALLOWED_EXTENSIONS = new Set([
   '.jpeg',
   '.gif',
   '.webp',
+  '.bmp',
+  '.heic',
+  '.heif',
+  '.avif',
   '.pdf',
   '.txt',
   '.md',
   '.csv',
   '.json',
   '.zip',
+  '.rar',
+  '.7z',
   '.doc',
   '.docx',
   '.xls',
   '.xlsx',
   '.ppt',
   '.pptx',
+  '.mp4',
+  '.mov',
+  '.webm',
 ]);
 
 const ALLOWED_MIME_TYPES = new Set([
+  '',
   'image/png',
   'image/jpeg',
   'image/gif',
   'image/webp',
+  'image/bmp',
+  'image/heic',
+  'image/heif',
+  'image/avif',
   'application/pdf',
   'text/plain',
   'text/markdown',
@@ -41,12 +55,18 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/json',
   'application/zip',
   'application/x-zip-compressed',
+  'application/vnd.rar',
+  'application/x-rar-compressed',
+  'application/x-7z-compressed',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.ms-excel',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/vnd.ms-powerpoint',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
   'application/octet-stream',
 ]);
 
@@ -63,9 +83,9 @@ export const uploadSingle = multer({
   limits: { fileSize: 20 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    const mime = file.mimetype.toLowerCase();
+    const mime = (file.mimetype || '').toLowerCase();
     if (!ALLOWED_EXTENSIONS.has(ext) || !ALLOWED_MIME_TYPES.has(mime)) {
-      cb(new HttpError(400, 'Định dạng tệp không được hỗ trợ'));
+      cb(new HttpError(400, `Định dạng tệp "${file.originalname}" không được hỗ trợ`));
       return;
     }
     cb(null, true);

@@ -1,7 +1,7 @@
 {
   "name": "velo-server",
   "private": true,
-  "version": "2.0.18",
+  "version": "2.0.19",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",

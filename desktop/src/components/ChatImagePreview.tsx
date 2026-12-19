@@ -7,10 +7,16 @@ const blobUrlCache = new Map<string, string>();
 interface ChatImagePreviewProps {
   url: string;
   alt: string;
+  compact?: boolean;
   onOpenLightbox: (src: string) => void;
 }
 
-export function ChatImagePreview({ url, alt, onOpenLightbox }: ChatImagePreviewProps) {
+export function ChatImagePreview({
+  url,
+  alt,
+  compact = false,
+  onOpenLightbox,
+}: ChatImagePreviewProps) {
   const [src, setSrc] = useState<string | null>(() => blobUrlCache.get(url) ?? null);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,19 +56,33 @@ export function ChatImagePreview({ url, alt, onOpenLightbox }: ChatImagePreviewP
   }
 
   if (!src) {
-    return <div className="h-36 w-52 animate-pulse rounded-xl bg-slate-200" />;
+    return (
+      <div
+        className={`${
+          compact ? 'h-full w-full' : 'h-36 w-52'
+        } animate-pulse rounded-xl bg-slate-200`}
+      />
+    );
   }
 
   return (
     <button
       type="button"
       onClick={() => onOpenLightbox(src)}
-      className="block overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm transition hover:brightness-95 focus:outline-none"
+      className={
+        compact
+          ? 'block h-full w-full overflow-hidden bg-slate-100 transition hover:brightness-95 focus:outline-none'
+          : 'block overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm transition hover:brightness-95 focus:outline-none'
+      }
     >
       <img
         src={src}
         alt={alt}
-        className="max-h-64 max-w-[260px] object-contain sm:max-w-[340px]"
+        className={
+          compact
+            ? 'h-full w-full object-cover'
+            : 'max-h-64 max-w-[260px] object-contain sm:max-w-[340px]'
+        }
       />
     </button>
   );
