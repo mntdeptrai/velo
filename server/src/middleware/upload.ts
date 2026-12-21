@@ -5,7 +5,11 @@ import multer from 'multer';
 import { HttpError } from './auth.js';
 
 export const uploadDir = path.resolve(process.cwd(), 'uploads');
+export const sharedUploadDir = path.join(uploadDir, 'shared');
 fs.mkdirSync(uploadDir, { recursive: true });
+fs.mkdirSync(sharedUploadDir, { recursive: true });
+
+export const SHARED_FILE_MAX_BYTES = 1024 * 1024 * 1024;
 
 export const SAFE_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp']);
 
@@ -90,4 +94,17 @@ export const uploadSingle = multer({
     }
     cb(null, true);
   },
+}).single('file');
+
+const sharedStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, sharedUploadDir),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase().slice(0, 16);
+    cb(null, `sf-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`);
+  },
+});
+
+export const uploadSharedSingle = multer({
+  storage: sharedStorage,
+  limits: { fileSize: SHARED_FILE_MAX_BYTES },
 }).single('file');

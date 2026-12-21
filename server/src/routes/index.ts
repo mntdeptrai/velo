@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { requireAuth, requireBoss } from '../middleware/auth.js';
 import { createRateLimiter } from '../middleware/rate-limit.js';
-import { uploadSingle } from '../middleware/upload.js';
+import { uploadSharedSingle, uploadSingle } from '../middleware/upload.js';
 import { AuthService } from '../services/auth.service.js';
 import { UserService } from '../services/user.service.js';
 import { ProjectService } from '../services/project.service.js';
@@ -13,6 +13,8 @@ import { AnalyticsService } from '../services/analytics.service.js';
 import { ReleaseService } from '../services/release.service.js';
 import { DailyReportService } from '../services/daily-report.service.js';
 import { TicketService } from '../services/ticket.service.js';
+import { SharedFolderService } from '../services/shared-folder.service.js';
+import { SharedFileService } from '../services/shared-file.service.js';
 import { AuthController } from '../controllers/auth.controller.js';
 import { UserController } from '../controllers/user.controller.js';
 import { ProjectController } from '../controllers/project.controller.js';
@@ -26,6 +28,8 @@ import { AnalyticsController } from '../controllers/analytics.controller.js';
 import { ReleaseController } from '../controllers/release.controller.js';
 import { DailyReportController } from '../controllers/daily-report.controller.js';
 import { TicketController } from '../controllers/ticket.controller.js';
+import { SharedFolderController } from '../controllers/shared-folder.controller.js';
+import { SharedFileController } from '../controllers/shared-file.controller.js';
 
 export function createApiRouter(): Router {
   const router = Router();
@@ -41,6 +45,8 @@ export function createApiRouter(): Router {
   const releaseService = new ReleaseService();
   const dailyReportService = new DailyReportService();
   const ticketService = new TicketService();
+  const sharedFolderService = new SharedFolderService();
+  const sharedFileService = new SharedFileService();
 
   const authController = new AuthController(authService);
   const userController = new UserController(userService);
@@ -55,6 +61,8 @@ export function createApiRouter(): Router {
   const releaseController = new ReleaseController(releaseService);
   const dailyReportController = new DailyReportController(dailyReportService);
   const ticketController = new TicketController(ticketService);
+  const sharedFolderController = new SharedFolderController(sharedFolderService);
+  const sharedFileController = new SharedFileController(sharedFileService);
 
   router.get('/releases/latest.json', releaseController.latest);
   router.get('/releases/assets/:assetId', releaseController.downloadAsset);
@@ -169,6 +177,18 @@ export function createApiRouter(): Router {
     requireAuth,
     ticketController.getAttachment,
   );
+
+  router.get('/shared-folders', requireAuth, sharedFolderController.list);
+  router.get('/shared-folders/:id/breadcrumbs', requireAuth, sharedFolderController.getBreadcrumbs);
+  router.post('/shared-folders', requireAuth, sharedFolderController.create);
+  router.patch('/shared-folders/:id', requireAuth, sharedFolderController.rename);
+  router.delete('/shared-folders/:id', requireAuth, sharedFolderController.remove);
+
+  router.get('/shared-files', requireAuth, sharedFileController.list);
+  router.post('/shared-files', requireAuth, uploadSharedSingle, sharedFileController.upload);
+  router.get('/shared-files/:id/download', requireAuth, sharedFileController.download);
+  router.patch('/shared-files/:id', requireAuth, sharedFileController.update);
+  router.delete('/shared-files/:id', requireAuth, sharedFileController.remove);
 
   return router;
 }

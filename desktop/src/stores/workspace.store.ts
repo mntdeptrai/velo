@@ -24,6 +24,7 @@ export type ActiveNav =
   | 'tickets'
   | 'dm'
   | 'daily-reports'
+  | 'shared-files'
   | 'notifications'
   | 'staff';
 

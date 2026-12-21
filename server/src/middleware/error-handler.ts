@@ -6,7 +6,7 @@ import { HttpError } from './auth.js';
 
 export function errorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction,
 ): void {
@@ -24,7 +24,12 @@ export function errorHandler(
 
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
-      res.status(413).json({ error: 'Tệp vượt quá dung lượng cho phép (tối đa 20MB)' });
+      const isSharedUpload = Boolean(req.originalUrl?.includes('/shared-files'));
+      res.status(413).json({
+        error: isSharedUpload
+          ? 'Tệp vượt quá dung lượng cho phép (tối đa 1GB)'
+          : 'Tệp vượt quá dung lượng cho phép (tối đa 20MB)',
+      });
       return;
     }
     res.status(400).json({ error: err.message });

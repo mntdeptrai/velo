@@ -6,7 +6,7 @@ import { env } from '../config/env.js';
 import { prisma } from '../config/prisma.js';
 import { uploadDir } from '../middleware/upload.js';
 import { emitToRoom } from '../socket/emitter.js';
-import { getVietnamDateKey } from '../services/daily-report.service.js';
+import { getVietnamDateKey, isVietnamSunday } from '../services/daily-report.service.js';
 
 export type ReminderWindow = 'overdue' | '2h' | '24h' | null;
 
@@ -215,6 +215,7 @@ export async function runStaleProjectScan(now: Date = new Date()): Promise<void>
 }
 
 export async function runMorningDigest(now: Date = new Date()): Promise<void> {
+  if (isVietnamSunday(now)) return;
   const dayKey = now.toISOString().slice(0, 10);
   const [users, activeProjectsCount, openTaskCounts] = await Promise.all([
     prisma.user.findMany({
@@ -256,6 +257,7 @@ export async function runMorningDigest(now: Date = new Date()): Promise<void> {
 }
 
 export async function runEveningCheckin(now: Date = new Date()): Promise<void> {
+  if (isVietnamSunday(now)) return;
   const dayKey = getVietnamDateKey(now);
   const [openTaskCounts, activeStaff, submittedToday] = await Promise.all([
     getOpenTaskCountsByStaff(),
@@ -322,12 +324,20 @@ export function startReminderJobs(): void {
   cron.schedule('*/15 * * * *', () => {
     void runDeadlineScan();
   });
-  cron.schedule('30 8 * * *', () => {
-    void runMorningDigest();
-  });
-  cron.schedule('0 17 * * *', () => {
-    void runEveningCheckin();
-  });
+  cron.schedule(
+    '30 8 * * 1-6',
+    () => {
+      void runMorningDigest();
+    },
+    { timezone: 'Asia/Ho_Chi_Minh' },
+  );
+  cron.schedule(
+    '0 17 * * 1-6',
+    () => {
+      void runEveningCheckin();
+    },
+    { timezone: 'Asia/Ho_Chi_Minh' },
+  );
   cron.schedule('0 3 * * *', () => {
     void cleanupExpiredAttachments();
   });

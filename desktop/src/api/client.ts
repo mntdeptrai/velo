@@ -10,6 +10,9 @@ import type {
   ProjectRole,
   ProjectStage,
   ProjectStageLog,
+  SharedBreadcrumb,
+  SharedFile,
+  SharedFolder,
   SupportTicket,
   SystemRole,
   Task,
@@ -564,4 +567,101 @@ export const api = {
       body: form,
     });
   },
+
+  listSharedFolders: (params?: { parentId?: string | null; search?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.parentId) query.set('parentId', params.parentId);
+    if (params?.search?.trim()) query.set('search', params.search.trim());
+    const qs = query.toString();
+    return request<SharedFolder[]>(`/shared-folders${qs ? `?${qs}` : ''}`);
+  },
+
+  getSharedFolderBreadcrumbs: (folderId: string) =>
+    request<SharedBreadcrumb[]>(`/shared-folders/${folderId}/breadcrumbs`),
+
+  createSharedFolder: (payload: { name: string; parentId?: string | null }) =>
+    request<SharedFolder>('/shared-folders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  renameSharedFolder: (folderId: string, name: string) =>
+    request<SharedFolder>(`/shared-folders/${folderId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    }),
+
+  deleteSharedFolder: (folderId: string) =>
+    request<void>(`/shared-folders/${folderId}`, { method: 'DELETE' }),
+
+  listSharedFiles: (params?: { folderId?: string | null; search?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.folderId) query.set('folderId', params.folderId);
+    if (params?.search?.trim()) query.set('search', params.search.trim());
+    const qs = query.toString();
+    return request<SharedFile[]>(`/shared-files${qs ? `?${qs}` : ''}`);
+  },
+
+  uploadSharedFile: (
+    file: File,
+    options?: { folderId?: string | null; description?: string },
+    onProgress?: (percent: number) => void,
+  ): Promise<SharedFile> => {
+    const form = new FormData();
+    form.append('file', file);
+    if (options?.folderId) form.append('folderId', options.folderId);
+    if (options?.description?.trim()) form.append('description', options.description.trim());
+
+    return new Promise<SharedFile>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${activeApiBase}/shared-files`);
+      xhr.timeout = 30 * 60 * 1000;
+      if (authToken) {
+        xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
+      }
+
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable && onProgress) {
+          onProgress(Math.min(100, Math.round((evt.loaded / evt.total) * 100)));
+        }
+      };
+
+      xhr.onload = () => {
+        try {
+          const parsed = xhr.responseText
+            ? (JSON.parse(xhr.responseText) as { data?: SharedFile; error?: string })
+            : {};
+          if (xhr.status >= 200 && xhr.status < 300 && parsed.data) {
+            resolve(parsed.data);
+          } else {
+            reject(new ApiError(parsed.error || `Tải lên thất bại (${xhr.status})`, xhr.status));
+          }
+        } catch {
+          reject(new ApiError(`Tải lên thất bại (${xhr.status})`, xhr.status));
+        }
+      };
+
+      xhr.onerror = () => {
+        reject(new Error('Không thể kết nối tới máy chủ để tải tệp lên'));
+      };
+
+      xhr.ontimeout = () => {
+        reject(new Error('Quá thời gian tải tệp lên, vui lòng thử lại'));
+      };
+
+      xhr.send(form);
+    });
+  },
+
+  updateSharedFile: (
+    fileId: string,
+    payload: { fileName?: string; description?: string },
+  ) =>
+    request<SharedFile>(`/shared-files/${fileId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteSharedFile: (fileId: string) =>
+    request<void>(`/shared-files/${fileId}`, { method: 'DELETE' }),
 };

@@ -105,6 +105,8 @@ model User {
   createdTickets            SupportTicket[]           @relation("TicketCreator")
   assignedTickets           SupportTicket[]           @relation("TicketAssignee")
   closedTickets             SupportTicket[]           @relation("TicketCloser")
+  createdSharedFolders      SharedFolder[]
+  uploadedSharedFiles       SharedFile[]
 
   @@index([isActive])
   @@map("users")
@@ -341,4 +343,43 @@ model SupportTicket {
   @@index([createdBy])
   @@index([deadline])
   @@map("support_tickets")
+}
+
+model SharedFolder {
+  id        String   @id @default(uuid())
+  name      String
+  parentId  String?  @map("parent_id")
+  createdBy String   @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  parent   SharedFolder?  @relation("FolderHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children SharedFolder[] @relation("FolderHierarchy")
+  creator  User           @relation(fields: [createdBy], references: [id])
+  files    SharedFile[]
+
+  @@index([parentId, name])
+  @@index([createdBy])
+  @@map("shared_folders")
+}
+
+model SharedFile {
+  id          String   @id @default(uuid())
+  folderId    String?  @map("folder_id")
+  fileName    String   @map("file_name")
+  storageName String   @unique @map("storage_name")
+  mimeType    String   @default("") @map("mime_type")
+  fileSize    Int      @map("file_size")
+  description String   @default("")
+  uploadedBy  String   @map("uploaded_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  folder   SharedFolder? @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  uploader User          @relation(fields: [uploadedBy], references: [id])
+
+  @@index([folderId, createdAt])
+  @@index([uploadedBy])
+  @@index([fileName])
+  @@map("shared_files")
 }

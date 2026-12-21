@@ -12,6 +12,7 @@ import { DirectMessagesPage } from './pages/DirectMessagesPage';
 import { StaffPage } from './pages/StaffPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { DailyReportsPage } from './pages/DailyReportsPage';
+import { SharedFilesPage } from './pages/SharedFilesPage';
 import { TicketsPage } from './pages/TicketsPage';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { CreateTaskModal, ProjectFormModal } from './components/ProjectModals';
@@ -96,6 +97,7 @@ export function App() {
         {activeNav === 'tickets' && <TicketsPage />}
         {activeNav === 'dm' && <DirectMessagesPage />}
         {activeNav === 'daily-reports' && <DailyReportsPage />}
+        {activeNav === 'shared-files' && <SharedFilesPage />}
         {activeNav === 'notifications' && <NotificationsPage />}
         {activeNav === 'staff' && isBoss(user) && <StaffPage />}
       </AppShell>

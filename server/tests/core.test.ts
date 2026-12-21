@@ -12,7 +12,11 @@ import {
   classifyDeadlineWindow,
   cleanupExpiredAttachments,
   isProjectStale,
+  runEveningCheckin,
+  runMorningDigest,
 } from '../src/jobs/reminder.job.js';
+import { isVietnamSunday } from '../src/services/daily-report.service.js';
+import { canModifySharedItem } from '../src/services/shared-folder.service.js';
 import { rewriteLatestManifest } from '../src/services/release.service.js';
 import { formatTicketCode } from '../src/services/ticket.service.js';
 import {
@@ -67,6 +71,20 @@ describe('isProjectStale', () => {
   });
 });
 
+describe('Sunday work-reminder skip', () => {
+  it('detects Sunday in Vietnam time (UTC+7) and skips morning/evening reminders', async () => {
+    expect(isVietnamSunday(new Date('2026-12-19T16:59:59.000Z'))).toBe(false);
+    expect(isVietnamSunday(new Date('2026-12-19T17:00:00.000Z'))).toBe(true);
+    expect(isVietnamSunday(new Date('2026-12-20T10:00:00.000Z'))).toBe(true);
+    expect(isVietnamSunday(new Date('2026-12-20T16:59:59.000Z'))).toBe(true);
+    expect(isVietnamSunday(new Date('2026-12-20T17:00:00.000Z'))).toBe(false);
+
+    const sundayVn = new Date('2026-12-20T10:00:00.000Z');
+    await expect(runMorningDigest(sundayVn)).resolves.toBeUndefined();
+    await expect(runEveningCheckin(sundayVn)).resolves.toBeUndefined();
+  });
+});
+
 describe('HTTP boundary checks', () => {
   const app = createApp();
 
@@ -97,6 +115,24 @@ describe('HTTP boundary checks', () => {
 
     const latestRelease = await request(app).get('/api/releases/latest.json');
     expect(latestRelease.status).toBe(204);
+
+    const sharedFolders = await request(app).get('/api/shared-folders');
+    expect(sharedFolders.status).toBe(401);
+
+    const sharedFiles = await request(app).get('/api/shared-files');
+    expect(sharedFiles.status).toBe(401);
+  });
+});
+
+describe('canModifySharedItem', () => {
+  it('allows boss or item owner and denies other staff', () => {
+    const boss = { id: 'b1', fullName: 'Boss', email: 'b@local', systemRole: 'boss' as const };
+    const owner = { id: 's1', fullName: 'Owner', email: 's1@local', systemRole: 'staff' as const };
+    const other = { id: 's2', fullName: 'Other', email: 's2@local', systemRole: 'staff' as const };
+
+    expect(canModifySharedItem(boss, owner.id)).toBe(true);
+    expect(canModifySharedItem(owner, owner.id)).toBe(true);
+    expect(canModifySharedItem(other, owner.id)).toBe(false);
   });
 });
 

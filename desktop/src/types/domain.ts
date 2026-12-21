@@ -283,3 +283,39 @@ export interface SupportTicket {
   assignee: Pick<User, 'id' | 'fullName' | 'email' | 'avatarUrl' | 'systemRole'>;
   closedBy: Pick<User, 'id' | 'fullName' | 'email' | 'avatarUrl' | 'systemRole'> | null;
 }
+
+export interface SharedBreadcrumb {
+  id: string;
+  name: string;
+}
+
+export interface SharedFolder {
+  id: string;
+  name: string;
+  parentId: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  creator: Pick<User, 'id' | 'fullName' | 'email' | 'avatarUrl' | 'systemRole'>;
+  _count: {
+    children: number;
+    files: number;
+  };
+}
+
+export interface SharedFile {
+  id: string;
+  folderId: string | null;
+  fileName: string;
+  storageName: string;
+  mimeType: string;
+  fileSize: number;
+  description: string;
+  uploadedBy: string;
+  createdAt: string;
+  updatedAt: string;
+  isImage: boolean;
+  downloadUrl: string;
+  uploader: Pick<User, 'id' | 'fullName' | 'email' | 'avatarUrl' | 'systemRole'>;
+  folder: { id: string; name: string } | null;
+}

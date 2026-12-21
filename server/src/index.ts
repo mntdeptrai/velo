@@ -6,6 +6,7 @@ import { startReminderJobs } from './jobs/reminder.job.js';
 
 const app = createApp();
 const server = http.createServer(app);
+server.requestTimeout = 30 * 60 * 1000;
 
 attachSocketServer(server);
 startReminderJobs();

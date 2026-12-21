@@ -5,6 +5,7 @@ import {
   CheckSquare,
   ClipboardList,
   FolderKanban,
+  FolderOpen,
   Headphones,
   KeyRound,
   LayoutDashboard,
@@ -41,6 +42,7 @@ const navTitleMap: Record<ActiveNav, string> = {
   tickets: 'Ticket hỗ trợ',
   dm: 'Tin nhắn riêng',
   'daily-reports': 'Báo cáo ngày',
+  'shared-files': 'File chung',
   notifications: 'Thông báo',
   staff: 'Nhân sự',
 };
@@ -174,6 +176,7 @@ export function AppShell({ children }: AppShellProps) {
     { id: 'tickets', label: 'Ticket hỗ trợ', icon: Headphones, badge: openTicketsCount },
     { id: 'dm', label: 'Tin nhắn riêng', icon: MessageSquare, badge: totalDmUnread },
     { id: 'daily-reports', label: 'Báo cáo ngày', icon: ClipboardList },
+    { id: 'shared-files', label: 'File chung', icon: FolderOpen },
     { id: 'notifications', label: 'Thông báo', icon: Bell, badge: unreadCount },
     { id: 'staff', label: 'Nhân sự', icon: Users, hidden: !bossUser },
   ];

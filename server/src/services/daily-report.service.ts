@@ -23,6 +23,10 @@ export function getVietnamDateKey(now: Date = new Date()): string {
   return new Date(now.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+export function isVietnamSunday(now: Date = new Date()): boolean {
+  return new Date(now.getTime() + VN_OFFSET_MS).getUTCDay() === 0;
+}
+
 function getVietnamTimeLabel(now: Date = new Date()): string {
   return new Date(now.getTime() + VN_OFFSET_MS).toISOString().slice(11, 16);
 }
