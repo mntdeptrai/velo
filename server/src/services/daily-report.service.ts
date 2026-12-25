@@ -199,7 +199,11 @@ export class DailyReportService {
       attachments?: DailyReportAttachment[];
     },
   ) {
-    const reportDate = input.reportDate || getVietnamDateKey();
+    const today = getVietnamDateKey();
+    const reportDate = input.reportDate || today;
+    if (reportDate < today) {
+      throw new HttpError(403, 'Đã qua ngày, không thể gửi hoặc chỉnh sửa báo cáo');
+    }
     const existing = await prisma.dailyReport.findUnique({
       where: { userId_reportDate: { userId: user.id, reportDate } },
       select: { id: true },
