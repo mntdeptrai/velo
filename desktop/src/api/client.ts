@@ -485,6 +485,12 @@ export const api = {
   markAllNotificationsRead: () =>
     request<void>('/notifications/read-all', { method: 'PATCH' }),
 
+  deleteNotification: (notificationId: string) =>
+    request<void>(`/notifications/${notificationId}`, { method: 'DELETE' }),
+
+  deleteAllNotifications: () =>
+    request<void>('/notifications', { method: 'DELETE' }),
+
   getAnalyticsOverview: () => request<AnalyticsOverview>('/analytics/overview'),
 
   listDailyReports: (params?: { date?: string; userId?: string }) => {

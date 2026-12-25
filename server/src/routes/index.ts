@@ -146,6 +146,8 @@ export function createApiRouter(): Router {
   router.get('/notifications', requireAuth, notificationController.list);
   router.patch('/notifications/read-all', requireAuth, notificationController.markAllRead);
   router.patch('/notifications/:id/read', requireAuth, notificationController.markRead);
+  router.delete('/notifications', requireAuth, notificationController.deleteAll);
+  router.delete('/notifications/:id', requireAuth, notificationController.delete);
 
   router.get('/daily-reports', requireAuth, dailyReportController.list);
   router.put('/daily-reports', requireAuth, dailyReportController.upsert);

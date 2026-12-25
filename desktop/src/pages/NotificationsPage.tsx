@@ -8,6 +8,7 @@ import {
   CheckSquare,
   ClipboardList,
   GitBranch,
+  Trash2,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../stores/workspace.store';
 import type { NotificationItem, NotificationType } from '../types/domain';
@@ -92,8 +93,14 @@ function getTypeMeta(type: NotificationType, referenceId: string) {
 }
 
 export function NotificationsPage() {
-  const { notifications, markAllNotificationsRead, markNotificationRead, openNotification } =
-    useWorkspaceStore();
+  const {
+    notifications,
+    markAllNotificationsRead,
+    markNotificationRead,
+    deleteNotification,
+    deleteAllNotifications,
+    openNotification,
+  } = useWorkspaceStore();
   const [filter, setFilter] = useState<FilterTab>('all');
 
   const unreadCount = useMemo(
@@ -163,16 +170,32 @@ export function NotificationsPage() {
             </div>
           </div>
 
-          {unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={() => void markAllNotificationsRead()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
-            >
-              <CheckCheck className="h-4 w-4" />
-              Đánh dấu tất cả đã đọc
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={() => void markAllNotificationsRead()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+              >
+                <CheckCheck className="h-4 w-4" />
+                Đánh dấu tất cả đã đọc
+              </button>
+            )}
+            {notifications.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm('Bạn có chắc muốn xóa tất cả thông báo?')) {
+                    void deleteAllNotifications();
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-600 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+              >
+                <Trash2 className="h-4 w-4" />
+                Xóa tất cả
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="mx-auto mt-3.5 flex max-w-4xl flex-wrap items-center gap-1.5">
@@ -294,6 +317,18 @@ export function NotificationsPage() {
                                 <span className="h-2.5 w-2.5 rounded-full bg-indigo-600" />
                               </>
                             )}
+                            <button
+                              type="button"
+                              title="Xóa thông báo"
+                              aria-label="Xóa thông báo"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void deleteNotification(item.id);
+                              }}
+                              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
                           </div>
                         </div>
                       );

@@ -233,30 +233,36 @@ export class DailyReportService {
       select: { id: true },
     });
 
-    const timeLabel = getVietnamTimeLabel(saved.updatedAt);
-    const dateLabel = formatVnDate(reportDate);
-    const actionLabel = existing ? 'đã cập nhật báo cáo' : 'đã gửi báo cáo';
-    const firstLine = serialized.completedWork.split('\n')[0]?.slice(0, 110) ?? '';
-    const attachSuffix =
-      attachments.length > 0 ? ` · ${attachments.length} tệp đính kèm` : '';
-    const body = `${firstLine || 'Xem chi tiết báo cáo công việc'}${attachSuffix}`;
-
     await Promise.all(
       bosses.map(async (boss) => {
         emitToRoom(`user:${boss.id}`, 'daily_report_submitted', { report: serialized });
-        const notification = await prisma.notification.create({
-          data: {
-            userId: boss.id,
-            type: 'daily_digest',
-            title: `${serialized.user.fullName} ${actionLabel} ngày ${dateLabel} (${timeLabel})`,
-            body,
-            referenceType: 'task',
-            referenceId: 'daily-reports',
-          },
-        });
-        emitToRoom(`user:${boss.id}`, 'progress_reminder', notification);
       }),
     );
+
+    if (!existing) {
+      const timeLabel = getVietnamTimeLabel(saved.updatedAt);
+      const dateLabel = formatVnDate(reportDate);
+      const firstLine = serialized.completedWork.split('\n')[0]?.slice(0, 110) ?? '';
+      const attachSuffix =
+        attachments.length > 0 ? ` · ${attachments.length} tệp đính kèm` : '';
+      const body = `${firstLine || 'Xem chi tiết báo cáo công việc'}${attachSuffix}`;
+
+      await Promise.all(
+        bosses.map(async (boss) => {
+          const notification = await prisma.notification.create({
+            data: {
+              userId: boss.id,
+              type: 'daily_digest',
+              title: `${serialized.user.fullName} đã gửi báo cáo ngày ${dateLabel} (${timeLabel})`,
+              body,
+              referenceType: 'task',
+              referenceId: 'daily-reports',
+            },
+          });
+          emitToRoom(`user:${boss.id}`, 'progress_reminder', notification);
+        }),
+      );
+    }
 
     emitToRoom(`user:${user.id}`, 'daily_report_submitted', { report: serialized });
     void cacheInvalidatePrefix('analytics:overview:');

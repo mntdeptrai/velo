@@ -22,4 +22,16 @@ export class NotificationController {
     await this.notificationService.markAllRead(authReq.user.id);
     res.status(204).send();
   };
+
+  delete = async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    await this.notificationService.delete(authReq.user.id, String(req.params.id));
+    res.status(204).send();
+  };
+
+  deleteAll = async (req: Request, res: Response): Promise<void> => {
+    const authReq = req as AuthenticatedRequest;
+    await this.notificationService.deleteAll(authReq.user.id);
+    res.status(204).send();
+  };
 }

@@ -25,4 +25,18 @@ export class NotificationService {
     });
     emitToRoom(`user:${userId}`, 'notifications_read_all', {});
   }
+
+  async delete(userId: string, notificationId: string) {
+    await prisma.notification.deleteMany({
+      where: { id: notificationId, userId },
+    });
+    emitToRoom(`user:${userId}`, 'notification_deleted', { notificationId });
+  }
+
+  async deleteAll(userId: string) {
+    await prisma.notification.deleteMany({
+      where: { userId },
+    });
+    emitToRoom(`user:${userId}`, 'notifications_deleted_all', {});
+  }
 }

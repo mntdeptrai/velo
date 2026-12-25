@@ -80,6 +80,8 @@ interface WorkspaceState {
   openDirectChat: (targetUserId: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
   markNotificationRead: (notificationId: string) => Promise<void>;
+  deleteNotification: (notificationId: string) => Promise<void>;
+  deleteAllNotifications: () => Promise<void>;
   openNotification: (item: NotificationItem) => void;
   bindRealtime: (currentUserId: string) => () => void;
 }
@@ -371,6 +373,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }));
   },
 
+  deleteNotification: async (notificationId) => {
+    await api.deleteNotification(notificationId);
+    set((state) => ({
+      notifications: state.notifications.filter((n) => n.id !== notificationId),
+    }));
+  },
+
+  deleteAllNotifications: async () => {
+    await api.deleteAllNotifications();
+    set({ notifications: [] });
+  },
+
   openNotification: (item) => {
     const state = get();
     if (!item.isRead) void state.markNotificationRead(item.id);
@@ -610,6 +624,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       }));
     };
 
+    const onNotificationDeleted = (payload: { notificationId: string }) => {
+      set((state) => ({
+        notifications: state.notifications.filter((n) => n.id !== payload.notificationId),
+      }));
+    };
+
+    const onNotificationsDeletedAll = () => {
+      set({ notifications: [] });
+    };
+
     let hasConnectedOnce = false;
     const onSocketConnect = () => {
       if (!hasConnectedOnce) {
@@ -647,6 +671,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     socket.on('progress_reminder', onProgressReminder);
     socket.on('notification_read', onNotificationRead);
     socket.on('notifications_read_all', onNotificationsReadAll);
+    socket.on('notification_deleted', onNotificationDeleted);
+    socket.on('notifications_deleted_all', onNotificationsDeletedAll);
     socket.on('users_updated', onUsersUpdated);
     socket.on('daily_report_submitted', onDailyReportSubmitted);
     socket.on('ticket_updated', onTicketUpdated);
@@ -666,6 +692,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       socket.off('progress_reminder', onProgressReminder);
       socket.off('notification_read', onNotificationRead);
       socket.off('notifications_read_all', onNotificationsReadAll);
+      socket.off('notification_deleted', onNotificationDeleted);
+      socket.off('notifications_deleted_all', onNotificationsDeletedAll);
       socket.off('users_updated', onUsersUpdated);
       socket.off('daily_report_submitted', onDailyReportSubmitted);
       socket.off('ticket_updated', onTicketUpdated);
